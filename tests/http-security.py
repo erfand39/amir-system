@@ -1,4 +1,5 @@
-import os,json,socket,subprocess,tempfile,time,urllib.request,urllib.error,http.cookiejar,pathlib
+import os,json,socket,subprocess,tempfile,urllib.request,urllib.error,http.cookiejar,pathlib
+from http_helpers import wait_for_router
 root=pathlib.Path(__file__).resolve().parents[1]
 php=json.loads(os.environ.get('AMIR_TEST_PHP_COMMAND','["php"]'))+['-d','display_errors=0','-d','log_errors=1']
 with tempfile.TemporaryDirectory(prefix='amir-security-') as tmp:
@@ -19,10 +20,10 @@ with tempfile.TemporaryDirectory(prefix='amir-security-') as tmp:
   payload=res.read();assert res.code==status,(path,res.code,payload[:200]);count+=1
   return payload,res.headers
  try:
-  for i in range(60):
-   try:
-    with socket.create_connection(('127.0.0.1',port),timeout=.1):break
-   except OSError:time.sleep(.05)
+  wait_for_router(proc, port)
+  for path,mime in [('/assets/Vazirmatn.woff2','font/woff2'),('/images/products/amp-1-320.webp','image/webp'),('/offline.html','text/html'),('/404.html','text/html')]:
+   data,headers=req(path)
+   assert data and headers.get_content_type()==mime,(path,headers)
   raw,h=req('/api/bootstrap');csrf=json.loads(raw)['data']['csrf']
   assert h.get('Cache-Control')=='no-store' and 'object-src' in h.get('Content-Security-Policy','')
   cookie=h.get('Set-Cookie','');assert 'HttpOnly' in cookie and 'SameSite=Lax' in cookie;count+=2
@@ -37,6 +38,10 @@ with tempfile.TemporaryDirectory(prefix='amir-security-') as tmp:
   req('/api/auth//login','POST',{}, {'X-CSRF-Token':csrf},400)
   req('/api/%61uth/login','POST',{}, {'X-CSRF-Token':csrf},400)
   for path in ['/.env','/php/core.php','/database/01_schema.sql','/tests/php-security.php']:req(path,status=404)
+  product=json.loads(req('/api/products?limit=1')[0])['data']['items'][0]
+  url='/product/'+urllib.parse.quote(product['slug'])
+  assert req(url)[0]==req(url+'/')[0]
+  req('/product/no-such-product-qa/',status=404)
   page,h=req('/');assert 'frame-ancestors' in h.get('Content-Security-Policy','');count+=1
   # Failed setup attempts count toward the same durable quota.
   for i in range(5):req('/api/setup','POST',{'setup_token':'wrong'}, {'X-CSRF-Token':csrf},403)

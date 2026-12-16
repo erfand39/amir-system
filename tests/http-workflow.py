@@ -9,9 +9,10 @@ import socket
 import subprocess
 import tempfile
 import threading
-import time
 import urllib.error
 import urllib.request
+
+from http_helpers import wait_for_router
 
 root = pathlib.Path(__file__).resolve().parents[1]
 php = json.loads(os.environ.get("AMIR_TEST_PHP_COMMAND", '["php"]'))
@@ -86,12 +87,7 @@ foreach ([1,2] as $qty) {
                 return list(pool.map(submit, tasks))
 
         try:
-            for _ in range(80):
-                try:
-                    with socket.create_connection(("127.0.0.1", port), timeout=.1):
-                        break
-                except OSError:
-                    time.sleep(.05)
+            wait_for_router(proc, port)
             a, b = client(), client()
             acsrf = result(call(a, "bootstrap"))["csrf"]
             bcsrf = result(call(b, "bootstrap"))["csrf"]

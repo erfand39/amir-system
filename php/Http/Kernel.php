@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__ . "/api.php";
+
+require_once dirname(__DIR__) . "/api.php";
 function run_http(): void
 {
     $requestId = uid("req-");

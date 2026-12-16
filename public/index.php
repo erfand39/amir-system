@@ -18,7 +18,7 @@ if (
         true,
     )
 ) {
-    require dirname(__DIR__) . "/php/http.php";
+    require dirname(__DIR__) . "/php/Http/Kernel.php";
     run_http();
     return;
 }
@@ -47,11 +47,9 @@ if (!$known) {
 header("Content-Type: text/html; charset=utf-8");
 header("Cache-Control: no-cache");
 $html = file_get_contents(__DIR__ . ($known ? "/index.html" : "/404.html"));
-if (preg_match('#^/product/([^/]+)$#', $path, $match)) {
+if (preg_match('#^/product/([^/]+)/?$#', $path, $match)) {
     try {
-        require_once dirname(__DIR__) . "/php/core.php";
-        $cfg = read_config();
-        $shop = new Shop(new DB($cfg), $cfg);
+        $shop = new Shop(new DB($pageConfig), $pageConfig);
         $shop->init();
         $p = $shop->product(rawurldecode($match[1]));
         $esc = fn($s) => htmlspecialchars(

@@ -1,0 +1,13 @@
+{
+  "name": "amir-system",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check:assets": "node scripts/build.mjs --check",
+    "test": "node --test tests/*.test.mjs && npm run check:assets"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

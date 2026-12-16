@@ -31,6 +31,9 @@ if (
             "png" => "image/png",
             "jpg" => "image/jpeg",
             "jpeg" => "image/jpeg",
+            "html" => "text/html; charset=utf-8",
+            "webp" => "image/webp",
+            "woff2" => "font/woff2",
             "ttf" => "font/ttf",
         ];
         header("Content-Type: " . ($types[$ext] ?? "application/octet-stream"));

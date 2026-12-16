@@ -57,6 +57,24 @@ check(
     "128 catalog products seeded",
 );
 check(count(($db->driver === "sqlite" ? $db->all("PRAGMA foreign_key_check") : [])) === 0, "foreign keys valid");
+$item = $db->get("SELECT * FROM products WHERE active=1 AND price_toman>0 LIMIT 1");
+$filters = [
+    "cat" => substr($item["category_id"], 4) . ",missing",
+    "brand" => $item["brand_id"],
+    "min" => $item["price_toman"],
+    "max" => $item["price_toman"],
+    "limit" => 60,
+];
+$matches = $s->products($filters);
+check(in_array($item["id"], array_column($matches["items"], "id"), true), "combined filters include exact price");
+check($s->products(["max" => "0"])["total"] === $s->products(["max" => "۰"])["total"], "zero price works in both scripts");
+check($s->products(["max" => "0"])["total"] < 128, "zero upper price bound is applied");
+$first = $s->products(["sort" => "rating", "limit" => 2])["items"];
+$second = $s->products(["sort" => "rating", "limit" => 1, "page" => 2])["items"];
+check($first[1]["id"] === $second[0]["id"], "stable ordering across pages");
+denied(fn() => $s->products(["size" => ["4"]]));
+denied(fn() => $s->products(["cat" => "missing", "min" => "invalid"]));
+denied(fn() => $s->products(["rms" => "invalid"]));
 $health = health_report($s);
 check(
     $health["integrity_ok"] === true && count($health["checks"]) === 12,

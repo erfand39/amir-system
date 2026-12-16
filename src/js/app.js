@@ -1,47 +1,17 @@
-import { imageVariants } from "./media-map.js";
+import { esc, num, money, stamp } from "./format.js";
+import { preferences, readList } from "./preferences.js";
+import { icon } from "./icons.js";
+import { head, empty, field, select, imageURL, productMedia } from "./components.js";
+
 const $ = (s, r = document) => r.querySelector(s),
   $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const esc = (s) =>
-  String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        c
-      ],
-  );
 const commandId = () => {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return [...bytes].map(x => x.toString(16).padStart(2,"0")).join("");
 };
-const num = (n) => new Intl.NumberFormat("fa-IR").format(Number(n) || 0),
-  money = (n) => `${num(n)} تومان`,
-  stamp = (s, withTime = false) => {
-    if (!s) return "—";
-    const date = new Date(s.replace(" ", "T") + "Z");
-    if (Number.isNaN(date.getTime())) return s;
-    return new Intl.DateTimeFormat("fa-IR", {
-      timeZone: "Asia/Tehran", dateStyle: "medium",
-      ...(withTime ? { timeStyle: "short" } : {}),
-    }).format(date);
-  };
-// Preferences and cart remain usable when Safari disables persistent storage.
-const preferenceMemory = new Map();
-const preferences = {
-  getItem(key) { try { return localStorage.getItem(key); } catch { return preferenceMemory.get(key) ?? null; } },
-  setItem(key,value) { preferenceMemory.set(key,String(value)); try { localStorage.setItem(key,value); } catch {} },
-  removeItem(key) { preferenceMemory.delete(key); try { localStorage.removeItem(key); } catch {} },
-};
-const parse = (key, fallback) => {
-  try {
-    return JSON.parse(preferences.getItem(key)) ?? fallback;
-  } catch {
-    return fallback;
-  }
-};
-let cart = (
-    Array.isArray(parse("amir_cart_v2", [])) ? parse("amir_cart_v2", []) : []
-  ).filter(
+
+let cart = readList("amir_cart_v2").filter(
     (x) =>
       x &&
       typeof x.id === "string" &&
@@ -49,47 +19,14 @@ let cart = (
       x.qty > 0 &&
       x.qty <= 99,
   ),
-  compare = Array.isArray(parse("amir_compare_v2", []))
-    ? parse("amir_compare_v2", [])
-    : [],
-  wishlist = Array.isArray(parse("amir_wishlist_v2", []))
-    ? parse("amir_wishlist_v2", [])
-    : [],
+  compare = readList("amir_compare_v2"),
+  wishlist = readList("amir_wishlist_v2"),
   boot,
   seq = 0,
   quote = null,
   installPrompt;
 for (const key of ["ks_auth_token", "ks_user", "ks_registered_users"])
   preferences.removeItem(key);
-const paths = {
-  speaker:
-    '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
-  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
-  cart: '<path d="M3 3h2l3 12h10l3-8H6M9 20h.01M18 20h.01"/>',
-  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a7 7 0 0 1 14 0v2"/>',
-  arrow: '<path d="M20 12H4m6-6-6 6 6 6"/>',
-  check: '<path d="m5 12 4 4L20 5"/>',
-  shield:
-    '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z"/><path d="m8 12 3 3 5-6"/>',
-  truck:
-    '<path d="M2 5h12v12H2zM14 9h4l4 4v4h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
-  tool: '<path d="m14 6 4-4a7 7 0 0 1-8 9L3 18a2 2 0 0 0 3 3l7-8a7 7 0 0 1 9-8l-4 4-4-3z"/>',
-  headphone: '<path d="M3 15v-4a9 9 0 0 1 18 0v4M3 13h4v8H3zM17 13h4v8h-4z"/>',
-  compare: '<path d="M8 3v18M16 3v18M3 7l5-4 5 4M11 17l5 4 5-4"/>',
-  moon: '<path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10z"/>',
-  heart: '<path d="m12 21-8-8a5 5 0 0 1 8-6 5 5 0 0 1 8 6z"/>',
-  box: '<path d="m3 7 9-5 9 5v11l-9 5-9-5zM3 7l9 5 9-5M12 12v11"/>',
-  home: '<path d="m2 11 10-9 10 9M5 9v13h14V9M10 22v-8h4v8"/>',
-  close: '<path d="m5 5 14 14M19 5 5 19"/>',
-  trash: '<path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/>',
-  sliders: '<path d="M4 6h16M4 18h16M8 3v6M16 15v6M4 12h16M12 9v6"/>',
-  lock: '<rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V6a5 5 0 0 1 10 0v4"/>',
-  chart: '<path d="M3 3v18h18M7 17v-5M12 17V7M17 17v-9"/>',
-  logout: '<path d="M9 3H3v18h6M10 12h12m-5-5 5 5-5 5"/>',
-  print: '<path d="M6 8V2h12v6M6 18H3V8h18v10h-3M6 14h12v8H6z"/>',
-};
-const icon = (n) =>
-  `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[n] || paths.speaker}</svg>`;
 function toast(message, error = false) {
   const node = document.createElement("div");
   node.className = "toast" + (error ? " error" : "");
@@ -213,32 +150,6 @@ function footer() {
         `<a href="${href}" class="${location.pathname === href ? "active" : ""}">${icon(i)}<span>${t}</span></a>`,
     )
     .join("")}</nav>`;
-}
-function head(title, subtitle = "فروشگاه امیر سیستم", extra = "", heading = "h1") {
-  return `<div class="page-head"><div><div class="crumbs"><a href="/">خانه</a><span>/</span><span>${esc(subtitle)}</span></div><${heading}>${esc(title)}</${heading}></div>${extra}</div>`;
-}
-function empty(title, message, href = "/category", label = "مشاهده محصولات") {
-  return `<div class="empty">${icon("box")}<h2>${esc(title)}</h2><p>${esc(message)}</p>${href ? `<a class="btn" href="${href}">${esc(label)} ${icon("arrow")}</a>` : ""}</div>`;
-}
-function field(
-  name,
-  label,
-  value = "",
-  type = "text",
-  required = false,
-  extra = "",
-) {
-  return `<div class="field ${extra}"><label for="f-${esc(name)}">${esc(label)}${required ? " *" : ""}</label>${type === "textarea" ? `<textarea id="f-${esc(name)}" name="${esc(name)}" ${required ? "required" : ""}>${esc(value)}</textarea>` : `<input id="f-${esc(name)}" name="${esc(name)}" type="${type}" value="${esc(value)}" ${required ? "required" : ""} ${type === "password" ? 'minlength="10" maxlength="200" autocomplete="new-password"' : ""}>`}</div>`;
-}
-function select(name, label, options, value = "", required = false) {
-  return `<div class="field"><label for="f-${name}">${label}</label><select name="${name}" id="f-${name}" ${required ? "required" : ""}>${options.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(value) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`;
-}
-function imageURL(src, width = 640) {
-  return imageVariants[src]?.[width] || src || "/images/placeholder.svg";
-}
-function productMedia(src, alt) {
-  const variants = imageVariants[src];
-  return `<img src="${esc(imageURL(src, 320))}" ${variants ? `srcset="${esc(variants[320])} 320w, ${esc(variants[640])} 600w" sizes="(max-width: 540px) 46vw, (max-width: 1150px) 30vw, 320px"` : ""} width="600" height="600" alt="${esc(alt)}" loading="lazy" decoding="async">`;
 }
 function productCard(p) {
   const specs = Object.values(p.specs || {}).slice(0, 2);
@@ -1145,7 +1056,12 @@ async function route() {
   const current = ++seq;
   document.documentElement.classList.add("is-navigating");
   $("#app").setAttribute("aria-busy", "true");
-  let path; try { path = decodeURIComponent(location.pathname); } catch { path = "/not-found"; }
+  let path;
+  try {
+    path = decodeURIComponent(location.pathname).replace(/\/$/, "") || "/";
+  } catch {
+    path = "/not-found";
+  }
   const parts = path.split("/").filter(Boolean);
   let content;
   try {

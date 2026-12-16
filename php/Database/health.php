@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__ . "/core.php";
+
 function health_report(Shop $shop): array
 {
     return $shop->db->tx(function () use ($shop) {
