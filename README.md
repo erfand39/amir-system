@@ -102,7 +102,7 @@
 
 **پیش‌نیازها** PHP 8.2+ با `pdo_mysql`، `mbstring`، `curl` و `openssl`، یکی از MariaDB 10.6+ یا MySQL 8.0.21+ و دامنه با HTTPS.
 
-1. مخزن را دریافت کنید. برای نصب تازه، [ساختار](database/01_schema.sql) و سپس [کاتالوگ اولیه](database/02_catalog.sql) را در دیتابیس خالی وارد کنید.
+1. مخزن را دریافت کنید. برای نصب تازه، [ساختار](database/01_schema.sql) و سپس [تنظیمات فروشگاه خالی](database/02_empty_store.sql) را در دیتابیس خالی وارد کنید.
 2. ریشهٔ وب را روی `public/` بگذارید. پوشه‌های `php/` و `database/` و فایل `.env` یک سطح بالاتر از ریشهٔ وب قرار می‌گیرند. برای تنظیم اتصال دیتابیس و `APP_URL` از [قالب تنظیمات](.env.example) استفاده کنید.
 3. مدیر اولیه را در `/setup` ایجاد کنید و سپس کلید نصب را از `.env` پاک کنید. از `/admin` تنظیمات فروش را انجام دهید.
 4. [کار نگهداری](php/maintenance.php) را مطابق راهنما در Cron ثبت و وضعیت نصب را با `/healthz` و صفحهٔ سلامت پنل بررسی کنید.
@@ -149,6 +149,7 @@ flowchart TD
 | کار | مرجع |
 | --- | --- |
 | ورود، بازیابی رمز و اطلاع‌رسانی سفارش با پیامک | [تنظیم درگاه و صف پیامک](docs/SMS.fa.md) |
+| تنظیم هویت، پشتیبان‌گیری، پایش و انتشار | [راهنمای عملیات فروشگاه](docs/OPERATIONS.fa.md) |
 | راه‌اندازی سفارش‌گیری | [تنظیمات ارسال، پرداخت و بررسی پیش از افتتاح](docs/LAUNCH.fa.md) |
 | توسعهٔ محلی و ساخت رابط | [ساختار پوشه‌ها و دستورهای توسعه](docs/DEVELOPMENT.fa.md) |
 | نصب روی هاست یا مهاجرت اطلاعات | [راهنمای cPanel](INSTALL-CPANEL.fa.md) |
@@ -167,6 +168,7 @@ php tests/php-sms.php
 php tests/php-acceptance.php
 php tests/php-contract.php
 php tests/php-health.php
+php tests/php-operations.php
 php tests/php-security.php
 python3 tests/http-workflow.py
 python3 tests/http-security.py

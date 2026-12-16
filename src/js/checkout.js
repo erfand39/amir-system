@@ -86,6 +86,13 @@ export function shippingSettings(data) {
 export function maintenanceInfo(data) {
   const mode = data.maintenance_cron ? "با زمان‌بندی سرور" : "هنگام درخواست‌های سایت";
   const last = data.maintenance_last_success ? stamp(data.maintenance_last_success, true) : "هنوز ثبت نشده";
+  const ops = data.operations;
+  const status = ops ? `<div class="operations-status">
+    <div><span>آخرین بکاپ دیتابیس</span><strong>${ops.backup_at ? esc(stamp(ops.backup_at,true)) : "ثبت نشده"}</strong>
+    <small>${ops.backup_recent ? "در ۳۰ ساعت اخیر" : "نیازمند بررسی"}</small></div>
+    <div><span>آخرین بررسی دسترسی</span><strong>${ops.checked_at ? esc(stamp(ops.checked_at,true)) : "ثبت نشده"}</strong>
+    <small>${ops.monitor_ok ? "پاسخ موفق" : "نیازمند بررسی"}</small></div>
+    </div>${ops.configured ? "" : '<p class="small muted">پوشه خصوصی بکاپ و پایش روی سرور تنظیم نشده یا قابل خواندن نیست.</p>'}` : "";
   const sms = data.sms;
   const report = sms && (sms.auth || sms.orders) ? `<p class="small muted">
     پیامک · ورود ${sms.auth ? (sms.auth_ready ? "فعال" : "آماده نیست") : "غیرفعال"}
@@ -93,7 +100,7 @@ export function maintenanceInfo(data) {
     · در انتظار ${num(sms.waiting)} · ناموفق ${num(sms.failed)}
     · آخرین اجرای صف ${sms.last_run ? esc(stamp(sms.last_run, true)) : "ثبت نشده"}
   </p>` : "";
-  return `${report}<p class="small muted">آزادسازی رزروها ${mode} · آخرین اجرای موفق اسکریپت نگهداری: ${esc(last)}</p>`;
+  return `${status}${report}<p class="small muted">آزادسازی رزروها ${mode} · آخرین اجرای موفق اسکریپت نگهداری: ${esc(last)}</p>`;
 }
 
 export function recentErrors(errors) {

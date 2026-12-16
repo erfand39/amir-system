@@ -28,10 +28,7 @@ final class Metadata
             $title = $page["title"];
             $description = $page["intro"];
         } elseif ($path === "/") {
-            $node = ["@type" => "WebSite", "publisher" => ["@type" => "Organization", "name" => $name]];
-            if (!empty($store["phone"])) {
-                $node["publisher"]["telephone"] = $store["phone"];
-            }
+            $node = ["@type" => "WebSite", "publisher" => Brand::organization($store, $origin)];
         } elseif ($path === "/about") {
             $node["@type"] = "AboutPage";
             $description = $store["about"] ?? $description;
@@ -61,6 +58,10 @@ final class Metadata
             }
             $title = $row["title"];
             $path = "/" . $match[1] . "/" . rawurlencode($row["slug"]);
+        }
+        if (in_array($path, ["/about", "/contact"], true)) {
+            $node["about"] = Brand::organization($store, $origin);
+            $image = ($store["shop_photo"] ?? "") ?: $image;
         }
         $title = $title ?: $name;
         $description = mb_substr(trim(preg_replace('/\s+/u', ' ', $description ?: $title)), 0, 165);

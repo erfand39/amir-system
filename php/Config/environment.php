@@ -20,6 +20,7 @@ function read_config(): array
     }
     return [
         "root" => $root,
+        "ops_dir" => trim(getenv("AMIR_OPS_DIR") ?: ""),
         "sms" => [
             "auth" => getenv("SMS_AUTH_ENABLED") === "true",
             "orders" => getenv("SMS_ORDERS_ENABLED") === "true",

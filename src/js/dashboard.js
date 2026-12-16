@@ -1,3 +1,4 @@
+import { brandMark } from "./identity.js";
 import { esc, money, num } from "./format.js";
 import { icon } from "./icons.js";
 
@@ -36,7 +37,7 @@ export function sectionsFor(role) {
 
 export function adminHeader(store) {
   return `<header class="header workspace-header"><div class="container">
-    <a class="brand" href="/admin"><span class="brand-mark">${icon("pulse")}</span><span><b>${esc(store.name)}</b><small>مدیریت فروشگاه</small></span></a>
+    <a class="brand" href="/admin">${brandMark(store)}<span><b>${esc(store.name)}</b><small>مدیریت فروشگاه</small></span></a>
     <a class="text-link" href="/">نمای فروشگاه ${icon("arrow")}</a>
     <button class="icon-btn" data-action="theme" aria-label="تغییر تم">${icon("moon")}</button>
     <a class="icon-btn" aria-label="حساب کاربری" href="/profile">${icon("user")}</a>

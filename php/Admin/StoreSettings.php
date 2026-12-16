@@ -9,7 +9,7 @@ trait StoreSettings
         return $this->db->tx(function () use ($d, $actor) {
             $row = $this->db->lock("SELECT value FROM settings WHERE id=?", ["store"]);
             $old = decode_json($row["value"]);
-            $out = Guides::update($old, $d);
+            $out = Brand::update(Guides::update($old, $d), $d);
             foreach (
                 ["name", "tagline", "phone", "email", "address", "hours", "about"]
                 as $k
@@ -66,6 +66,9 @@ trait StoreSettings
                     );
                     $out[$k] = $d[$k] === null ? null : (float) $d[$k];
                 }
+            }
+            if (array_key_exists("latitude", $d) || array_key_exists("longitude", $d)) {
+                need(isset($out["latitude"]) === isset($out["longitude"]), "عرض و طول جغرافیایی را با هم وارد کنید.");
             }
             $this->shop->settingSave("store", $out);
             if ($out["currency_rate"] !== $old["currency_rate"]) {

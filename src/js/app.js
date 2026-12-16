@@ -1,6 +1,7 @@
 import { adminHeader, adminNav, adminTabs, dashboard, sectionsFor } from "./dashboard.js";
 import { paymentLabels, paymentChoices, summary, shippingSettings, maintenanceInfo, recentErrors } from "./checkout.js";
 import { esc, num, money, stamp } from "./format.js";
+import { aboutShop, brandMark, channels, directContacts, identitySettings, shopPhoto, terms } from "./identity.js";
 import { announcement, contentSettings, guides, guideLinks, guidePage } from "./guides.js";
 import { smsForm, startResendTimer } from "./sms.js";
 import { preferences, readList } from "./preferences.js";
@@ -133,7 +134,7 @@ function currentLink(href) {
   return active ? 'class="active" aria-current="page"' : "";
 }
 function header() {
-  return `<header class="header"><div class="container"><div class="header-top"><a class="brand" href="/"><span class="brand-mark">${icon("pulse")}</span><span><b>${esc(boot.store.name)}</b><small>تجهیزات صوتی خودرو</small></span></a><form class="search" id="site-search" role="search"><input name="q" type="search" aria-label="جستجوی محصول" placeholder="نام محصول، مدل یا برند را جستجو کنید…" value="${esc(new URLSearchParams(location.search).get("q") || "")}"><button aria-label="جستجو">${icon("search")}</button></form><div class="header-actions"><button class="icon-btn" data-action="theme" aria-label="تغییر تم">${icon("moon")}</button><a class="icon-btn" href="${boot.user ? "/profile" : "/login"}" aria-label="${boot.user ? "حساب کاربری" : "ورود به حساب"}">${icon("user")}</a><a class="icon-btn" href="/cart" aria-label="سبد خرید">${icon("cart")}<span class="badge" data-cart-badge hidden></span></a></div></div><nav class="nav" aria-label="ناوبری اصلی">${[
+  return `<header class="header"><div class="container"><div class="header-top"><a class="brand" href="/">${brandMark(boot.store)}<span><b>${esc(boot.store.name)}</b><small>تجهیزات صوتی خودرو</small></span></a><form class="search" id="site-search" role="search"><input name="q" type="search" aria-label="جستجوی محصول" placeholder="نام محصول، مدل یا برند را جستجو کنید…" value="${esc(new URLSearchParams(location.search).get("q") || "")}"><button aria-label="جستجو">${icon("search")}</button></form><div class="header-actions"><button class="icon-btn" data-action="theme" aria-label="تغییر تم">${icon("moon")}</button><a class="icon-btn" href="${boot.user ? "/profile" : "/login"}" aria-label="${boot.user ? "حساب کاربری" : "ورود به حساب"}">${icon("user")}</a><a class="icon-btn" href="/cart" aria-label="سبد خرید">${icon("cart")}<span class="badge" data-cart-badge hidden></span></a></div></div><nav class="nav" aria-label="ناوبری اصلی">${[
     ["/", "صفحه اصلی"],
     ["/category", "محصولات"],
     ["/configurator", "سیستم‌یاب خودرو"],
@@ -151,7 +152,7 @@ function header() {
 }
 function footer() {
   const s = boot.store;
-  return `<footer class="footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="/"><span class="brand-mark">${icon("pulse")}</span><span><b>${esc(s.name)}</b><small>سیستم صوتی خودرو</small></span></a><p>تجهیزات صوتی خودرو برای سلیقه‌ها و بودجه‌های متفاوت.<br>پیش از خرید، مشخصات و سازگاری قطعات را بررسی کنید.</p></div><div><h3>دسترسی سریع</h3><div class="links"><a href="/category">فروشگاه محصولات</a><a href="/about">درباره فروشگاه</a><a href="/warranty">استعلام گارانتی</a><a href="/profile">حساب و سفارش‌ها</a>${boot.user?.role === "admin" || boot.user?.role === "manager" ? '<a href="/admin">مدیریت فروشگاه</a>' : ""}</div></div><div><h3>ارتباط با فروشگاه</h3>${s.phone ? `<p><a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></p>` : ""}${s.email ? `<p>${esc(s.email)}</p>` : ""}${s.address ? `<p>${esc(s.address)}</p>` : ""}${s.hours ? `<p>${esc(s.hours)}</p>` : ""}<a class="text-link" href="/contact">فرم تماس و پشتیبانی ${icon("arrow")}</a></div></div>${guideLinks()}<div class="footer-bottom"><span>© ${new Intl.DateTimeFormat("fa-IR", { year: "numeric" }).format(new Date())} ${esc(s.name)} — تمامی حقوق محفوظ است.</span><span>انتخاب دقیق، تجربه شنیداری بهتر</span></div></div></footer><nav class="bottom-nav" aria-label="منوی موبایل">${[
+  return `<footer class="footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="/">${brandMark(s)}<span><b>${esc(s.name)}</b><small>سیستم صوتی خودرو</small></span></a><p>${esc(s.tagline || "تجهیزات صوتی خودرو برای سلیقه‌ها و بودجه‌های متفاوت.")}<br>پیش از خرید، مشخصات و سازگاری قطعات را بررسی کنید.</p></div><div><h3>دسترسی سریع</h3><div class="links"><a href="/category">فروشگاه محصولات</a><a href="/about">درباره فروشگاه</a><a href="/warranty">استعلام گارانتی</a><a href="/profile">حساب و سفارش‌ها</a>${boot.user?.role === "admin" || boot.user?.role === "manager" ? '<a href="/admin">مدیریت فروشگاه</a>' : ""}</div></div><div><h3>ارتباط با فروشگاه</h3>${s.phone ? `<p><a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></p>` : ""}${s.email ? `<p>${esc(s.email)}</p>` : ""}${s.address ? `<p>${esc(s.address)}</p>` : ""}${s.hours ? `<p>${esc(s.hours)}</p>` : ""}<a class="text-link" href="/contact">فرم تماس و پشتیبانی ${icon("arrow")}</a></div></div>${channels(s)}${guideLinks()}<div class="footer-bottom"><span>© ${new Intl.DateTimeFormat("fa-IR", { year: "numeric" }).format(new Date())} ${esc(s.name)} — تمامی حقوق محفوظ است.</span><span>انتخاب دقیق، تجربه شنیداری بهتر</span></div></div></footer><nav class="bottom-nav" aria-label="منوی موبایل">${[
     ["/", "home", "خانه"],
     ["/category", "box", "محصولات"],
     ["/configurator", "sliders", "سیستم‌یاب"],
@@ -187,7 +188,7 @@ async function home() {
   </section><section class="trust" aria-label="خدمات فروشگاه">${[
     ["shield", "استعلام گارانتی", "بررسی با شماره سریال", "/warranty"],
     ["truck", "ارسال سفارش", "مشاهده هزینه در سبد", "/cart"],
-    ["tool", "خدمات نصب", "هماهنگی با فروشگاه", "/contact"],
+    ["tool", "خدمات نصب", "هماهنگی با فروشگاه", boot.store.installation_terms ? "/contact#installation" : "/contact"],
     ["headphone", "راهنمای خرید", "مطالعه و مقایسه تجهیزات", "/blog"],
   ]
     .map(
@@ -453,17 +454,7 @@ async function configuratorPage() {
 }
 async function contactPage() {
   const s = boot.store;
-  return `${head("کنار شما هستیم", "تماس با ما")}<div class="contact-layout"><section class="card contact-info"><span class="eyebrow">ارتباط مستقیم</span><h2 class="mt">پرسشی درباره انتخاب یا سفارش دارید؟</h2><p class="small">پیام شما در پنل پشتیبانی فروشگاه ثبت می‌شود.</p>${[
-    ["تلفن", s.phone],
-    ["ایمیل", s.email],
-    ["نشانی فروشگاه", s.address],
-    ["ساعت پاسخ‌گویی", s.hours],
-  ]
-    .filter((x) => x[1])
-    .map(([k, v]) => `<h3>${k}</h3><p>${esc(v)}</p>`)
-    .join(
-      "",
-    )}${s.latitude != null && s.longitude != null ? `<a class="btn secondary mt" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.latitude + "," + s.longitude)}" target="_blank" rel="noopener noreferrer">مسیریابی فروشگاه ${icon("arrow")}</a>` : ""}</section><form id="contact-form" class="card padded"><h2>ارسال پیام به پشتیبانی</h2><div class="form-grid">${field("name", "نام شما", boot.user?.name || "", "text", true)}${field("phone", "شماره همراه", boot.user?.phone || "", "tel", true)}${field("email", "ایمیل (اختیاری)", "", "email")}${select(
+  return `${head("کنار شما هستیم", "تماس با ما")}<div class="contact-layout"><section class="card contact-info"><span class="eyebrow">ارتباط مستقیم</span><h2 class="mt">پرسشی درباره انتخاب یا سفارش دارید؟</h2><p class="small">پیام شما در پنل پشتیبانی فروشگاه ثبت می‌شود.</p>${directContacts(s)}${channels(s)}${shopPhoto(s)}</section><form id="contact-form" class="card padded"><h2>ارسال پیام به پشتیبانی</h2><div class="form-grid">${field("name", "نام شما", boot.user?.name || "", "text", true)}${field("phone", "شماره همراه", boot.user?.phone || "", "tel", true)}${field("email", "ایمیل (اختیاری)", "", "email")}${select(
     "subject",
     "موضوع",
     [
@@ -472,10 +463,10 @@ async function contactPage() {
       ["هماهنگی نصب", "هماهنگی نصب"],
       ["سایر", "سایر"],
     ],
-  )}${field("message", "پیام شما", "", "textarea", true, "wide")}</div><div class="form-error"></div><button class="btn">ثبت پیام ${icon("arrow")}</button></form></div>`;
+  )}${field("message", "پیام شما", "", "textarea", true, "wide")}</div><div class="form-error"></div><button class="btn">ثبت پیام ${icon("arrow")}</button></form></div>${terms(s,"installation")}`;
 }
 async function warrantyPage() {
-  return `${head("استعلام گارانتی")}<section class="card padded"><span class="eyebrow">شرایط ثبت‌شده برای کالای شما</span><h2 class="mt">شماره سریال را بررسی کنید</h2><p class="small muted">شماره سریال درج‌شده روی کارت گارانتی فروشگاه را وارد کنید. اطلاعات شخصی خریدار نمایش داده نمی‌شود.</p><form id="warranty-form" class="coupon">${field("serial", "شماره سریال", "", "text", true)}<button class="btn">استعلام</button></form><div id="warranty-result"></div></section><section class="section card padded prose"><h2>پیش از ارسال کالا برای بررسی</h2><p>مدت و پوشش گارانتی برای هر کالا باید در صفحه همان محصول و مدارک خرید بررسی شود. درباره ایراد مشاهده‌شده و شماره سفارش، با پشتیبانی هماهنگ کنید.</p><p>شرایطی که برای محصول ثبت نشده است، به‌صورت گارانتی عمومی یا مدت فرضی نمایش داده نمی‌شود.</p><a class="text-link" href="/contact">ارتباط با پشتیبانی ${icon("arrow")}</a></section>`;
+  return `${head("استعلام گارانتی")}<section class="card padded"><span class="eyebrow">شرایط ثبت‌شده برای کالای شما</span><h2 class="mt">شماره سریال را بررسی کنید</h2><p class="small muted">شماره سریال درج‌شده روی کارت گارانتی فروشگاه را وارد کنید. اطلاعات شخصی خریدار نمایش داده نمی‌شود.</p><form id="warranty-form" class="coupon">${field("serial", "شماره سریال", "", "text", true)}<button class="btn">استعلام</button></form><div id="warranty-result"></div></section>${terms(boot.store,"warranty")}<section class="section card padded prose"><h2>پیش از ارسال کالا برای بررسی</h2><p>مدت و پوشش گارانتی برای هر کالا باید در صفحه همان محصول و مدارک خرید بررسی شود. درباره ایراد مشاهده‌شده و شماره سفارش، با پشتیبانی هماهنگ کنید.</p><p>شرایطی که برای محصول ثبت نشده است، به‌صورت گارانتی عمومی یا مدت فرضی نمایش داده نمی‌شود.</p><a class="text-link" href="/contact">ارتباط با پشتیبانی ${icon("arrow")}</a></section>`;
 }
 async function blogPage(key) {
   if (key) {
@@ -576,7 +567,7 @@ async function adminPage() {
     content = `<form id="finance-filter" class="card padded form-grid"><input type="hidden" name="period" value="${period}">${field("from", "از تاریخ میلادی", report.from, "date", true)}${field("to", "تا تاریخ میلادی", report.to, "date", true)}<div class="form-error" role="alert"></div><button class="btn">نمایش گزارش</button></form>${salesReport(report, period)}<div class="card padded mt"><div class="table-scroll"><table class="data"><thead><tr><th scope="col">روش پرداخت</th><th scope="col">دریافت</th><th scope="col">برگشت وجه</th><th scope="col">خالص دریافت</th></tr></thead><tbody>${rows.join("") || '<tr><td colspan="4">در این بازه دریافت یا بازپرداختی ثبت نشده است.</td></tr>'}</tbody></table></div>${rows.length ? '<button type="button" class="btn secondary small mt" data-action="finance-csv" data-from="' + report.from + '" data-to="' + report.to + '">دریافت CSV</button>' : ""}</div>`;
   } else if (adminKind === "settings") {
     const data = await api("admin/settings");
-    content = `<form id="settings-form" class="card padded"><div class="form-grid">${field("name", "نام فروشگاه", data.name, "text", true)}${field("tagline", "معرفی کوتاه", data.tagline)}${field("phone", "تلفن پاسخ‌گویی", data.phone, "tel")}${field("email", "ایمیل پاسخ‌گویی", data.email, "email")}${field("address", "آدرس دقیق فروشگاه", data.address, "textarea", false, "wide")}${field("hours", "ساعت کاری", data.hours)}${field("currency_rate", "نرخ هر دلار (تومان)", data.currency_rate, "number", true)}${field("cod_reservation_hours", "مهلت رزرو پرداخت در محل (۱ تا ۱۶۸ ساعت)", data.cod_reservation_hours ?? 24, "number", true)}${shippingSettings(data)}${field("installation_free_from", "نصب رایگان از مبلغ (تومان)", data.installation_free_from, "number", true)}${field("latitude", "عرض جغرافیایی", data.latitude ?? "", "number")}${field("longitude", "طول جغرافیایی", data.longitude ?? "", "number")}${field("about", "درباره فروشگاه", data.about, "textarea", false, "wide")}${field("transfer_instructions", "راهنمای واریز بانکی برای خریدار", data.transfer_instructions || "", "textarea", false, "wide")}</div><label class="check"><input name="checkout_paused" type="checkbox" ${data.checkout_paused ? "checked" : ""}>توقف موقت ثبت سفارش جدید</label><p class="small muted">مشاهده فروشگاه، پیگیری و پرداخت سفارش‌های قبلی همچنان امکان‌پذیر است.</p><label class="check"><input name="cod_enabled" type="checkbox" ${data.cod_enabled ? "checked" : ""}>پرداخت در محل فعال باشد</label><label class="check"><input name="transfer_enabled" type="checkbox" ${data.transfer_enabled ? "checked" : ""}>واریز بانکی با تأیید دستی فعال باشد</label><p class="small muted">نرخ دستی به‌صورت پایدار ذخیره می‌شود و فقط قیمت‌های دلاری را تغییر می‌دهد. اطلاعات محرمانه درگاه در تنظیمات سرور قرار می‌گیرد.</p><div class="form-error"></div><button class="btn">ذخیره تنظیمات</button></form>${contentSettings(data)}`;
+    content = `<form id="settings-form" class="card padded">${identitySettings(data)}<div class="form-grid">${field("name", "نام فروشگاه", data.name, "text", true)}${field("tagline", "معرفی کوتاه", data.tagline)}${field("phone", "تلفن پاسخ‌گویی", data.phone, "tel")}${field("email", "ایمیل پاسخ‌گویی", data.email, "email")}${field("address", "آدرس دقیق فروشگاه", data.address, "textarea", false, "wide")}${field("hours", "ساعت کاری", data.hours)}${field("currency_rate", "نرخ هر دلار (تومان)", data.currency_rate, "number", true)}${field("cod_reservation_hours", "مهلت رزرو پرداخت در محل (۱ تا ۱۶۸ ساعت)", data.cod_reservation_hours ?? 24, "number", true)}${shippingSettings(data)}${field("installation_free_from", "نصب رایگان از مبلغ (تومان)", data.installation_free_from, "number", true)}${field("latitude", "عرض جغرافیایی", data.latitude ?? "", "number")}${field("longitude", "طول جغرافیایی", data.longitude ?? "", "number")}${field("about", "درباره فروشگاه", data.about, "textarea", false, "wide")}${field("transfer_instructions", "راهنمای واریز بانکی برای خریدار", data.transfer_instructions || "", "textarea", false, "wide")}</div><label class="check"><input name="checkout_paused" type="checkbox" ${data.checkout_paused ? "checked" : ""}>توقف موقت ثبت سفارش جدید</label><p class="small muted">مشاهده فروشگاه، پیگیری و پرداخت سفارش‌های قبلی همچنان امکان‌پذیر است.</p><label class="check"><input name="cod_enabled" type="checkbox" ${data.cod_enabled ? "checked" : ""}>پرداخت در محل فعال باشد</label><label class="check"><input name="transfer_enabled" type="checkbox" ${data.transfer_enabled ? "checked" : ""}>واریز بانکی با تأیید دستی فعال باشد</label><p class="small muted">نرخ دستی به‌صورت پایدار ذخیره می‌شود و فقط قیمت‌های دلاری را تغییر می‌دهد. اطلاعات محرمانه درگاه در تنظیمات سرور قرار می‌گیرد.</p><div class="form-error"></div><button class="btn">ذخیره تنظیمات</button></form>${contentSettings(data)}`;
   } else {
     const query = new URLSearchParams(params);
     query.delete("section");
@@ -1077,7 +1068,7 @@ async function route() {
     else if (parts.length === 1 && Object.hasOwn(guides, parts[0]))
       content = guidePage(parts[0], await api("guides/" + parts[0]), boot.store);
     else if (path === "/about")
-      content = `${head("درباره فروشگاه")}<article class="card padded prose"><span class="eyebrow">${esc(boot.store.name)}</span><h2 class="mt">انتخاب دقیق، تجربه شنیداری بهتر</h2><p>${esc(boot.store.about)}</p><a class="btn" href="/contact">ارتباط با فروشگاه</a></article>`;
+      content = `${head("درباره فروشگاه")}${aboutShop(boot.store)}`;
     else
       content = empty(
         "صفحه پیدا نشد",
@@ -1115,6 +1106,7 @@ async function route() {
     const menu = activeSection.parentElement;
     menu.scrollTop = Math.max(0, activeSection.offsetTop - menu.clientHeight / 2);
   }
+  for (const input of $$("#settings-form [name=latitude], #settings-form [name=longitude]")) input.step = "any";
   const shippingMode = $("#settings-form select[name=shipping_mode]");
   if (shippingMode) {
     const syncFields = () => {
@@ -1690,6 +1682,11 @@ document.addEventListener("submit", (e) => {
 document.addEventListener(
   "error",
   (e) => {
+    if (e.target instanceof HTMLImageElement && e.target.matches("[data-shop-logo], .shop-photo")) {
+      e.target.closest(".shop-story")?.classList.remove("has-photo");
+      e.target.remove();
+      return;
+    }
     if (
       e.target instanceof HTMLImageElement &&
       !e.target.src.endsWith("/images/placeholder.svg")

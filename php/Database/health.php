@@ -43,6 +43,7 @@ function health_report(Shop $shop): array
         $sms = $shop->sms->health();
         $smsRun = $shop->setting("sms_last_success", null);
         $sms["last_run"] = $smsRun;
+        $ops = Operations::summary($cfg["ops_dir"], getenv("DB_NAME") ?: "", $cfg["origin"]);
         $deployment = [
             ["database", "دیتابیس سرویس روی MySQL", $db->driver === "mysql"],
             [
@@ -79,6 +80,12 @@ function health_report(Shop $shop): array
             ["maintenance", "اجرای موفق نگهداری در ۱۵ دقیقهٔ اخیر در صورت فعال بودن کرون",
                 !$cfg["maintenance_cron"] || $cronRecent],
         ];
+        $deployment[] = ["business_hours", "تکمیل ساعت پاسخ‌گویی فروشگاه", !empty($store["hours"])];
+        $deployment[] = ["installation", "تکمیل شرایط نصب در صورت ارائهٔ خدمات",
+            !empty($store["installation_terms"]) || !$db->get("SELECT id FROM services WHERE active=1 LIMIT 1")];
+        $deployment[] = ["warranty", "ثبت روش پیگیری گارانتی", !empty($store["warranty_terms"])];
+        $deployment[] = ["backup", "وجود بکاپ پایگاه داده در ۳۰ ساعت اخیر", $ops["backup_recent"]];
+        $deployment[] = ["monitor", "پاسخ موفق فروشگاه و پایگاه داده در ۱۵ دقیقهٔ اخیر", $ops["monitor_ok"]];
         foreach (Guides::TITLES as $key => $title) {
             if ($key !== "faq") {
                 $deployment[] = ["guide_" . $key, "تکمیل متن فروشگاه برای «" . $title . "»", !empty($store["guide_" . $key])];
@@ -91,6 +98,7 @@ function health_report(Shop $shop): array
         }
         $integrity = !array_filter($checks, fn($c) => $c["status"] !== "pass");
         return [
+            "operations" => $ops,
             "recent_errors" => $shop->setting("recent_errors"),
             "maintenance_last_success" => $lastRun,
             "maintenance_cron" => $cfg["maintenance_cron"],
