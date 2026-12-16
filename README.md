@@ -148,6 +148,7 @@ flowchart TD
 
 | کار | مرجع |
 | --- | --- |
+| ورود، بازیابی رمز و اطلاع‌رسانی سفارش با پیامک | [تنظیم درگاه و صف پیامک](docs/SMS.fa.md) |
 | راه‌اندازی سفارش‌گیری | [تنظیمات ارسال، پرداخت و بررسی پیش از افتتاح](docs/LAUNCH.fa.md) |
 | توسعهٔ محلی و ساخت رابط | [ساختار پوشه‌ها و دستورهای توسعه](docs/DEVELOPMENT.fa.md) |
 | نصب روی هاست یا مهاجرت اطلاعات | [راهنمای cPanel](INSTALL-CPANEL.fa.md) |
@@ -162,6 +163,7 @@ PHP 8.2+ با `pdo_sqlite` و `mbstring` و Python 3 برای آزمون‌ها�
 
 ```sh
 php tests/php-workflow.php
+php tests/php-sms.php
 php tests/php-acceptance.php
 php tests/php-contract.php
 php tests/php-health.php

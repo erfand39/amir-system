@@ -86,5 +86,12 @@ export function shippingSettings(data) {
 export function maintenanceInfo(data) {
   const mode = data.maintenance_cron ? "با زمان‌بندی سرور" : "هنگام درخواست‌های سایت";
   const last = data.maintenance_last_success ? stamp(data.maintenance_last_success, true) : "هنوز ثبت نشده";
-  return `<p class="small muted">آزادسازی رزروها ${mode} · آخرین اجرای موفق اسکریپت نگهداری: ${esc(last)}</p>`;
+  const sms = data.sms;
+  const report = sms && (sms.auth || sms.orders) ? `<p class="small muted">
+    پیامک · ورود ${sms.auth ? (sms.auth_ready ? "فعال" : "آماده نیست") : "غیرفعال"}
+    · سفارش‌ها ${sms.orders ? "فعال" : "غیرفعال"}
+    · در انتظار ${num(sms.waiting)} · ناموفق ${num(sms.failed)}
+    · آخرین اجرای صف ${sms.last_run ? esc(stamp(sms.last_run, true)) : "ثبت نشده"}
+  </p>` : "";
+  return `${report}<p class="small muted">آزادسازی رزروها ${mode} · آخرین اجرای موفق اسکریپت نگهداری: ${esc(last)}</p>`;
 }

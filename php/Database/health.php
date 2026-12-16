@@ -40,6 +40,9 @@ function health_report(Shop $shop): array
         $cronRecent = is_string($lastRun) && $lastRun >= later(-900) && $lastRun <= dt();
         // Check configuration independently of an intentional pause in new sales.
         $methods = CheckoutPolicy::methods(["checkout_paused" => false] + $store, $cfg);
+        $sms = $shop->sms->health();
+        $smsRun = $shop->setting("sms_last_success", null);
+        $sms["last_run"] = $smsRun;
         $deployment = [
             ["database", "دیتابیس سرویس روی MySQL", $db->driver === "mysql"],
             [
@@ -76,10 +79,16 @@ function health_report(Shop $shop): array
             ["maintenance", "اجرای موفق نگهداری در ۱۵ دقیقهٔ اخیر در صورت فعال بودن کرون",
                 !$cfg["maintenance_cron"] || $cronRecent],
         ];
+        if ($sms["auth"] || $sms["orders"]) {
+            $deployment[] = ["sms_setup", "پیکربندی پیامک و جدول‌های آن", $sms["installed"] && $sms["gateway"] && (!$sms["auth"] || $sms["auth_ready"])];
+            $deployment[] = ["sms_worker", "اجرای پردازش پیامک در پنج دقیقه اخیر", is_string($smsRun) && $smsRun >= later(-300) && $smsRun <= dt()];
+            $deployment[] = ["sms_failures", "نبود پیامک ناموفق در صف", !$sms["failed"]];
+        }
         $integrity = !array_filter($checks, fn($c) => $c["status"] !== "pass");
         return [
             "maintenance_last_success" => $lastRun,
             "maintenance_cron" => $cfg["maintenance_cron"],
+            "sms" => $sms,
             "database" => $db->driver,
             "schema_version" => $shop->setting("schema_version"),
             "ledger_balanced" => $checks[0]["status"] === "pass",

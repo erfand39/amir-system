@@ -109,7 +109,7 @@ function encode_json($v): string
         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
     );
 }
-function pw_hash($password): string
+function validate_password($password): void
 {
     need(
         is_string($password) &&
@@ -117,6 +117,10 @@ function pw_hash($password): string
             mb_strlen($password, "UTF-8") <= 200,
         "رمز عبور باید حداقل ۱۰ نویسه باشد.",
     );
+}
+function pw_hash($password): string
+{
+    validate_password($password);
     $salt = bin2hex(random_bytes(16));
     return 'pbkdf2_sha256$600000$' .
         $salt .

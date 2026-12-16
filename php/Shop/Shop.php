@@ -25,10 +25,12 @@ final class Shop
 
     public DB $db;
     public array $cfg;
-    public function __construct(DB $db, array $cfg)
+    public SmsService $sms;
+    public function __construct(DB $db, array $cfg, ?Closure $smsTransport = null)
     {
         $this->db = $db;
         $this->cfg = $cfg;
+        $this->sms = new SmsService($db, $cfg["sms"], $smsTransport);
     }
     public function setting(string $id, $fallback = [])
     {
@@ -66,5 +68,6 @@ final class Shop
                 dt(),
             ],
         );
+        $this->sms->record($action, $entity, $details);
     }
 }

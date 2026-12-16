@@ -1,6 +1,7 @@
 import { adminHeader, adminNav, adminTabs, dashboard, sectionsFor } from "./dashboard.js";
 import { paymentLabels, paymentChoices, summary, shippingSettings, maintenanceInfo } from "./checkout.js";
 import { esc, num, money, stamp } from "./format.js";
+import { smsForm, startResendTimer } from "./sms.js";
 import { preferences, readList } from "./preferences.js";
 import { icon } from "./icons.js";
 import { head, empty, field, select, imageURL, productMedia } from "./components.js";
@@ -347,7 +348,15 @@ async function cartPage() {
 async function authPage(register = false, setup = false) {
   if (boot.user && !setup)
     return `<div class="empty"><h2>شما وارد حساب شده‌اید</h2><a class="btn" href="${["admin", "manager"].includes(boot.user.role) ? "/admin" : "/profile"}">ادامه به حساب</a></div>`;
-  return `<section class="card form-card"><span class="eyebrow">${setup ? "راه‌اندازی امن فروشگاه" : "به امیر سیستم خوش آمدید"}</span><h1 class="mt">${setup ? "ساخت مدیر اصلی" : register ? "ایجاد حساب کاربری" : "ورود به حساب"}</h1><p>${setup ? "کلید نصب را از تنظیمات سرور وارد کنید. هیچ رمز پیش‌فرضی در برنامه وجود ندارد." : register ? "برای مشاهده سفارش‌ها و ثبت دیدگاه حساب بسازید." : "با شماره همراه و رمز عبور خود وارد شوید."}</p><form id="auth-form" data-mode="${setup ? "setup" : register ? "register" : "login"}">${setup ? field("setup_token", "کلید نصب", "", "password", true) : ""}${register || setup ? field("name", "نام و نام خانوادگی", "", "text", true) : ""}${field("phone", "شماره همراه", "", "tel", true)}${field("password", "رمز عبور", "", "password", true)}<div class="form-error"></div><button class="btn block">${setup ? "ساخت مدیر و ورود" : register ? "ثبت‌نام" : "ورود به حساب"}</button></form>${!setup ? `<p class="mt">${register ? "حساب دارید؟" : "حساب ندارید؟"} <a class="text-link" href="${register ? "/login" : "/register"}">${register ? "وارد شوید" : "ثبت‌نام کنید"}</a></p>` : ""}</section>`;
+  if (!setup && register && boot.registration_unavailable)
+    return empty("ثبت‌نام موقتاً در دسترس نیست", "لطفاً کمی بعد دوباره تلاش کنید.", "/login", "ورود با رمز عبور");
+  const mode = new URLSearchParams(location.search).get("mode");
+  if (!setup && boot.sms_auth && (register || mode === "sms" || mode === "reset"))
+    return smsForm(register ? "register" : mode === "reset" ? "reset" : "login");
+  const smsLinks = !setup && boot.sms_auth ? `<div class="sms-links mt">
+    <a class="text-link" href="/login?mode=sms">ورود با پیامک</a>
+    <a class="text-link" href="/login?mode=reset">رمز را فراموش کرده‌اید؟</a></div>` : "";
+  return `<section class="card form-card"><span class="eyebrow">${setup ? "راه‌اندازی امن فروشگاه" : "به امیر سیستم خوش آمدید"}</span><h1 class="mt">${setup ? "ساخت مدیر اصلی" : register ? "ایجاد حساب کاربری" : "ورود به حساب"}</h1><p>${setup ? "کلید نصب را از تنظیمات سرور وارد کنید. هیچ رمز پیش‌فرضی در برنامه وجود ندارد." : register ? "برای مشاهده سفارش‌ها و ثبت دیدگاه حساب بسازید." : "با شماره همراه و رمز عبور خود وارد شوید."}</p><form id="auth-form" data-mode="${setup ? "setup" : register ? "register" : "login"}">${setup ? field("setup_token", "کلید نصب", "", "password", true) : ""}${register || setup ? field("name", "نام و نام خانوادگی", "", "text", true) : ""}${field("phone", "شماره همراه", "", "tel", true)}${field("password", "رمز عبور", "", "password", true)}<div class="form-error"></div><button class="btn block">${setup ? "ساخت مدیر و ورود" : register ? "ثبت‌نام" : "ورود به حساب"}</button></form>${smsLinks}${!setup ? `<p class="mt">${register ? "حساب دارید؟" : "حساب ندارید؟"} <a class="text-link" href="${register ? "/login" : "/register"}">${register ? "وارد شوید" : "ثبت‌نام کنید"}</a></p>` : ""}</section>`;
 }
 function orderTimeline(order) {
   const steps = ["confirmed", "processing", "shipped", "delivered"];
@@ -997,7 +1006,7 @@ async function formTask(form, task) {
       box.textContent = e.message;
     } else toast(e.message, true);
   } finally {
-    if (btn?.isConnected) {
+    if (btn?.isConnected && !btn.dataset.countdown) {
       btn.disabled = false;
       btn.innerHTML = label;
     }
@@ -1329,8 +1338,26 @@ document.addEventListener("submit", (e) => {
         for (const [k, v] of Object.entries(data)) if (v) params.set(k, v);
         return navigate("/category?" + params);
       }
+      case "sms-request":
+      case "sms-resend": {
+        const card = form.closest(".sms-card");
+        const result = await api("auth/code/request", { method: "POST", body: data });
+        if (!card.isConnected) return;
+        if (form.id === "sms-request") {
+          card.outerHTML = smsForm(data.purpose, data.phone);
+        } else {
+          $("#sms-code").value = "";
+          $("#sms-confirm .form-error").className = "form-error";
+          $("#sms-confirm .form-error").replaceChildren();
+          toast("کد جدید ارسال شد.");
+        }
+        $("#sms-code").focus();
+        startResendTimer($("#sms-resend button"), result.resend_after);
+        return;
+      }
+      case "sms-confirm":
       case "auth-form": {
-        const mode = form.dataset.mode;
+        const mode = form.id === "sms-confirm" ? "code/confirm" : form.dataset.mode;
         await api(mode === "setup" ? "setup" : "auth/" + mode, {
           method: "POST",
           body: data,

@@ -20,6 +20,14 @@ function read_config(): array
     }
     return [
         "root" => $root,
+        "sms" => [
+            "auth" => getenv("SMS_AUTH_ENABLED") === "true",
+            "orders" => getenv("SMS_ORDERS_ENABLED") === "true",
+            "url" => trim(getenv("SMS_GATEWAY_URL") ?: ""),
+            "token" => getenv("SMS_GATEWAY_TOKEN") ?: "",
+            "sender" => getenv("SMS_SENDER") ?: "",
+            "secret" => getenv("SMS_OTP_SECRET") ?: "",
+        ],
         "driver" => getenv("DB_DRIVER") ?: "mysql",
         "origin" => rtrim(getenv("APP_URL") ?: "", "/"),
         "merchant" => getenv("ZARINPAL_MERCHANT_ID") ?: "",

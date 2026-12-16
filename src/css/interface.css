@@ -196,3 +196,20 @@
   .header-actions a[href="/cart"] { display: none; }
   .categories .cat { font-size: 11px; padding: 10px 7px; gap: 6px; }
 }
+
+@media screen {
+  .sms-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .75rem;
+  }
+  .sms-card #sms-code {
+    font-size: 1.35rem;
+    letter-spacing: .42em;
+    text-align: center;
+    padding-inline: .5rem;
+  }
+  .sms-card input[type="tel"] { direction: ltr; }
+  .sms-card button:disabled { cursor: wait; opacity: .7; }
+}

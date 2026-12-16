@@ -43,6 +43,7 @@ final class API
         }
         if ($method === "GET" && $route === "bootstrap") {
             $store = $s->setting("store");
+            $smsReady = $s->sms->authReady();
             return [
                 ...($q["home"] ?? "") === "1"
                     ? ["home" => $this->handle("GET", "home", [], [], $session)]
@@ -62,6 +63,8 @@ final class API
                 ),
                 "payment" => CheckoutPolicy::methods($store, $s->cfg),
                 "user" => $session["user"],
+                "sms_auth" => $smsReady,
+                "registration_unavailable" => $s->cfg["sms"]["auth"] && !$smsReady,
                 "checkout_scope" => hash(
                     "sha256",
                     $session["user"]["id"] ?? $session["id"],
@@ -96,7 +99,15 @@ final class API
             });
             return array_merge(["user" => $u], $rotate($u["id"]));
         }
+        if ($method === "POST" && $route === "auth/code/request") {
+            return (new SmsCodes($s))->request($b, $session, $ip);
+        }
+        if ($method === "POST" && $route === "auth/code/confirm") {
+            $u = (new SmsCodes($s))->confirm($b, $session, $ip);
+            return array_merge(["user" => $u], $rotate($u["id"]));
+        }
         if ($method === "POST" && $route === "auth/register") {
+            need(!$s->cfg["sms"]["auth"], "برای ثبت‌نام، شماره همراه را با کد پیامکی تأیید کنید.", 409);
             $s->rate("register:" . $ip, 5, 60);
             $u = $s->register($b);
             return array_merge(["user" => $u], $rotate($u["id"]));
@@ -154,6 +165,7 @@ final class API
                     [$ph, dt(), $u["id"]],
                 );
                 $db->run("DELETE FROM sessions WHERE user_id=?", [$u["id"]]);
+                $s->sms->revokeCodes($u["phone"]);
                 $s->audit($u, "user.password_changed", $u["id"]);
             });
             return array_merge(["user" => $u], $rotate($u["id"]));
