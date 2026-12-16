@@ -35,6 +35,7 @@ trait Reports
             $out[$key] = (int) $this->db->get($sql, $key === "unknown_payments" ? [later(-120)] : [])["n"];
         }
         $out["engine"] = $this->db->driver;
+        $out["checkout_paused"] = !empty($this->shop->setting("store")["checkout_paused"]);
         return $out;
     }
     public function list(string $kind, array $s, array $q = []): array

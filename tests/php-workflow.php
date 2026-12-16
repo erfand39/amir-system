@@ -94,6 +94,7 @@ $o = $shop->createOrder($d, $buyer, "test-workflow-transfer-001");
 $id = $o["id"];
 $settings(["checkout_paused" => true]);
 $paused = $quoteForCart();
+check($call("GET", "admin/overview", [], $owner)["checkout_paused"], "dashboard shows current checkout pause");
 check($paused["checkout_paused"] && !in_array(true, $paused["payment"], true), "paused checkout keeps quotes and hides all methods");
 check(rejects(409, fn() => $shop->createOrder($d, $buyer, "test-paused-order-001")), "pause prevents new orders");
 check($shop->createOrder($d, $buyer, "test-workflow-transfer-001")["id"] === $id, "pause allows recovery of already accepted orders");

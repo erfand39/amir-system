@@ -256,99 +256,6 @@ main {
   min-height: 60vh;
   padding-bottom: 70px;
 }
-.hero {
-  display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  background: #162b32;
-  border-radius: 24px;
-  overflow: hidden;
-  margin-top: 28px;
-  min-height: 450px;
-  color: #fff;
-  position: relative;
-}
-.hero-copy {
-  padding: 65px 55px;
-  position: relative;
-  z-index: 2;
-}
-.hero .eyebrow {
-  color: #ffa15d;
-}
-.hero h1 {
-  font-size: clamp(30px, 3.8vw, 53px);
-  line-height: 1.7;
-  margin: 15px 0 20px;
-}
-.hero h1 em {
-  color: #ff9854;
-  font-style: normal;
-}
-.hero p {
-  color: #b6c7cd;
-  max-width: 440px;
-  font-size: 13px;
-  line-height: 2.2;
-}
-.hero-art {
-  position: relative;
-  background: radial-gradient(
-    ellipse at 50% 50%,
-    #49605b 0,
-    #1b333a 55%,
-    #162b32 76%
-  );
-  display: grid;
-  place-content: center;
-  padding: 25px;
-}
-.hero-ring {
-  width: 310px;
-  height: 310px;
-  border-radius: 50%;
-  background: repeating-radial-gradient(
-    circle at center,
-    #11191c 0 5px,
-    #192428 6px 10px
-  );
-  box-shadow:
-    inset 0 0 0 14px #0b171a,
-    inset 0 0 0 18px #75817a,
-    0 0 0 24px #ffffff04,
-    0 0 0 54px #ffffff03,
-    18px 25px 60px #0005;
-  position: relative;
-  transform: rotate(-18deg);
-}
-.hero-ring:after {
-  content: "";
-  position: absolute;
-  inset: 29%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #ef8c47, #a9451e 55%, #71301c);
-  box-shadow:
-    0 0 0 8px #111c1f,
-    0 0 0 11px #26332f;
-}
-.hero-label {
-  position: absolute;
-  bottom: 32px;
-  left: 34px;
-  border: 1px solid #ffffff28;
-  background: #ffffff08;
-  backdrop-filter: blur(8px);
-  padding: 12px 18px;
-  border-radius: 12px;
-  color: #c7d6da;
-  font-size: 11px;
-}
-.hero-label strong {
-  color: #fff;
-  display: block;
-  letter-spacing: 2px;
-  font-family: Arial;
-  font-size: 17px;
-}
 .eyebrow {
   font-size: 11px;
   letter-spacing: 0.5px;
@@ -390,11 +297,6 @@ main {
   border-color: var(--line);
   background: var(--surface);
   color: var(--ink);
-}
-.hero .btn.secondary {
-  background: transparent;
-  border-color: #ffffff44;
-  color: white;
 }
 .btn.small {
   min-height: 35px;
@@ -1546,9 +1448,6 @@ dialog::backdrop {
   .catalog-layout .product-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .hero {
-    min-height: 490px;
-  }
 }
 @media (max-width: 1150px) {
   .header-top {
@@ -1556,13 +1455,6 @@ dialog::backdrop {
   }
   .container {
     width: calc(100% - 40px);
-  }
-  .hero-copy {
-    padding: 45px 35px;
-  }
-  .hero-ring {
-    width: 240px;
-    height: 240px;
   }
   .categories {
     grid-template-columns: repeat(4, 1fr);
@@ -1608,13 +1500,6 @@ dialog::backdrop {
   }
   .footer-grid {
     gap: 30px;
-  }
-  .hero-label {
-    left: 20px;
-    font-size: 9px;
-  }
-  .hero h1 {
-    font-size: 37px;
   }
 }
 @media (max-width: 800px) {
@@ -1664,32 +1549,6 @@ dialog::backdrop {
   }
   .nav-note {
     display: none;
-  }
-  .hero {
-    grid-template-columns: 1fr 0.8fr;
-    min-height: 350px;
-    margin-top: 20px;
-  }
-  .hero-copy {
-    padding: 35px 25px;
-  }
-  .hero h1 {
-    font-size: 29px;
-    letter-spacing: -1px;
-  }
-  .hero p {
-    font-size: 11px;
-  }
-  .hero-ring {
-    height: 180px;
-    width: 180px;
-  }
-  .hero-label {
-    display: none;
-  }
-  .hero .btn {
-    font-size: 10px;
-    padding: 9px 13px;
   }
   .trust {
     grid-template-columns: repeat(2, 1fr);
@@ -1869,28 +1728,6 @@ dialog::backdrop {
 @media (max-width: 540px) {
   body {
     font-size: 13px;
-  }
-  .hero {
-    grid-template-columns: 1fr;
-    min-height: 0;
-  }
-  .hero-copy {
-    padding: 30px 25px 35px;
-  }
-  .hero-art {
-    display: none;
-  }
-  .hero h1 {
-    font-size: 34px;
-    margin-bottom: 14px;
-  }
-  .hero p {
-    font-size: 12px;
-  }
-  .hero .btn {
-    min-height: 43px;
-    font-size: 11px;
-    padding: 10px 16px;
   }
   .trust-item {
     gap: 9px;

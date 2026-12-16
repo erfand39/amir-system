@@ -1,4 +1,14 @@
 const paths = {
+  pulse: '<path d="M2 10v4m4-8v12m4-15v18m4-13v8m4-11v14m4-9v4"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  car: '<path d="M3 16V11l3-6h12l3 6v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zm0-5h18M5 17v2m14-2v2M6 14h2m8 0h2"/>',
+  tag: '<path d="M3 3h9l10 10-9 9L3 12Z"/><circle cx="8" cy="8" r="1.4"/>',
+  book: '<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
+  radio: '<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="7" cy="12" r="2.5"/><path d="M12 10h7m-7 4h2m3 0h2"/>',
+  woofer: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/>',
+  cable: '<path d="M6 3v4m-2 0h4v5H4zM18 21v-4m-2 0h4v-5h-4zM6 12v4a3 3 0 0 0 6 0V8a3 3 0 0 1 6 0v4"/>',
+  layers: '<path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>',
   speaker:
     '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',

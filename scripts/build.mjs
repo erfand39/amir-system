@@ -16,7 +16,7 @@ const bundle = await build({
   write: false,
 });
 const js = bundle.outputFiles[0].text;
-const css = (await transform(["style", "polish"].map(name => read(`src/css/${name}.css`)).join("\n"),
+const css = (await transform(["style", "polish", "interface"].map(name => read(`src/css/${name}.css`)).join("\n"),
   { loader: "css", minify: true })).code;
 const app = `/assets/app.${version}.${hash(js)}.min.js`;
 const style = `/assets/style.${version}.${hash(css)}.min.css`;

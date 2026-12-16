@@ -1,3 +1,4 @@
+import { adminHeader, adminNav, adminTabs, dashboard, sectionsFor } from "./dashboard.js";
 import { paymentLabels, paymentChoices, summary, shippingSettings, maintenanceInfo } from "./checkout.js";
 import { esc, num, money, stamp } from "./format.js";
 import { preferences, readList } from "./preferences.js";
@@ -77,7 +78,10 @@ async function api(path, options = {}) {
 function saveCart() {
   preferences.setItem("amir_cart_v2", JSON.stringify(cart));
   $$("[data-cart-badge]").forEach((x) => {
-    x.textContent = num(cart.reduce((n, i) => n + i.qty, 0));
+    const count = cart.reduce((n, i) => n + i.qty, 0);
+    x.textContent = num(count);
+    x.hidden = count === 0;
+    x.closest("a").setAttribute("aria-label", count ? `سبد خرید، ${num(count)} عدد` : "سبد خرید");
   });
 }
 function addCart(pid, qty = 1, kind = "product") {
@@ -118,9 +122,14 @@ const stockReasons = {
 const userRoles = { admin: "مدیر اصلی", manager: "مدیر فروش", customer: "مشتری" };
 const tag = (s) =>
   `<span class="tag ${["paid", "delivered", "approved"].includes(s) ? "good" : ["pending_payment", "pending", "new"].includes(s) ? "orange" : ""}">${esc(statuses[s] || s)}</span>`;
+function currentLink(href) {
+  const path = location.pathname.replace(/\/$/, "") || "/";
+  const active = path === href || (href === "/category" && /^\/(category|product)\//.test(path))
+    || (href === "/blog" && path.startsWith("/article/"));
+  return active ? 'class="active" aria-current="page"' : "";
+}
 function header() {
-  const count = cart.reduce((n, i) => n + i.qty, 0);
-  return `<div class="announce">تجهیزات صوتی خودرو، با مشخصات شفاف و انتخاب آگاهانه</div><header class="header"><div class="container"><div class="header-top"><a class="brand" href="/"><span class="brand-mark">${icon("speaker")}</span><span><b>${esc(boot.store.name)}</b><small>تجهیزات صوتی خودرو</small></span></a><form class="search" id="site-search" role="search"><input name="q" type="search" aria-label="جستجوی محصول" placeholder="نام محصول، مدل یا برند را جستجو کنید…" value="${esc(new URLSearchParams(location.search).get("q") || "")}"><button aria-label="جستجو">${icon("search")}</button></form><div class="header-actions"><button class="icon-btn" data-action="theme" aria-label="تغییر تم">${icon("moon")}</button><a class="icon-btn" href="${boot.user ? "/profile" : "/login"}" aria-label="${boot.user ? "حساب کاربری" : "ورود به حساب"}">${icon("user")}</a><a class="icon-btn" href="/cart" aria-label="سبد خرید">${icon("cart")}<span class="badge" data-cart-badge>${num(count)}</span></a></div></div><nav class="nav" aria-label="ناوبری اصلی">${[
+  return `<header class="header"><div class="container"><div class="header-top"><a class="brand" href="/"><span class="brand-mark">${icon("pulse")}</span><span><b>${esc(boot.store.name)}</b><small>تجهیزات صوتی خودرو</small></span></a><form class="search" id="site-search" role="search"><input name="q" type="search" aria-label="جستجوی محصول" placeholder="نام محصول، مدل یا برند را جستجو کنید…" value="${esc(new URLSearchParams(location.search).get("q") || "")}"><button aria-label="جستجو">${icon("search")}</button></form><div class="header-actions"><button class="icon-btn" data-action="theme" aria-label="تغییر تم">${icon("moon")}</button><a class="icon-btn" href="${boot.user ? "/profile" : "/login"}" aria-label="${boot.user ? "حساب کاربری" : "ورود به حساب"}">${icon("user")}</a><a class="icon-btn" href="/cart" aria-label="سبد خرید">${icon("cart")}<span class="badge" data-cart-badge hidden></span></a></div></div><nav class="nav" aria-label="ناوبری اصلی">${[
     ["/", "صفحه اصلی"],
     ["/category", "محصولات"],
     ["/configurator", "سیستم‌یاب خودرو"],
@@ -130,15 +139,15 @@ function header() {
   ]
     .map(
       ([href, label]) =>
-        `<a class="${location.pathname === href ? "active" : ""}" href="${href}">${label}</a>`,
+        `<a ${currentLink(href)} href="${href}">${label}</a>`,
     )
     .join(
       "",
-    )}<span class="nav-note">${icon("headphone")} انتخاب تخصصی، صدای متناسب</span></nav></div></header>`;
+    )}<a href="/contact" class="nav-note">${icon("headphone")} ${esc(boot.store.phone || "مشاوره انتخاب سیستم")}</a></nav></div></header>`;
 }
 function footer() {
   const s = boot.store;
-  return `<footer class="footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="/"><span class="brand-mark">${icon("speaker")}</span><span><b>${esc(s.name)}</b><small>سیستم صوتی خودرو</small></span></a><p>تجهیزات صوتی خودرو برای سلیقه‌ها و بودجه‌های متفاوت.<br>پیش از خرید، مشخصات و سازگاری قطعات را بررسی کنید.</p></div><div><h3>دسترسی سریع</h3><div class="links"><a href="/category">فروشگاه محصولات</a><a href="/about">درباره فروشگاه</a><a href="/warranty">استعلام گارانتی</a><a href="/profile">حساب و سفارش‌ها</a>${boot.user?.role === "admin" || boot.user?.role === "manager" ? '<a href="/admin">مدیریت فروشگاه</a>' : ""}</div></div><div><h3>ارتباط با فروشگاه</h3>${s.phone ? `<p><a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></p>` : ""}${s.email ? `<p>${esc(s.email)}</p>` : ""}${s.address ? `<p>${esc(s.address)}</p>` : ""}${s.hours ? `<p>${esc(s.hours)}</p>` : ""}<a class="text-link" href="/contact">فرم تماس و پشتیبانی ${icon("arrow")}</a></div></div><div class="footer-bottom"><span>© ${new Intl.DateTimeFormat("fa-IR", { year: "numeric" }).format(new Date())} ${esc(s.name)} — تمامی حقوق محفوظ است.</span><span>انتخاب دقیق، تجربه شنیداری بهتر</span></div></div></footer><nav class="bottom-nav" aria-label="منوی موبایل">${[
+  return `<footer class="footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="/"><span class="brand-mark">${icon("pulse")}</span><span><b>${esc(s.name)}</b><small>سیستم صوتی خودرو</small></span></a><p>تجهیزات صوتی خودرو برای سلیقه‌ها و بودجه‌های متفاوت.<br>پیش از خرید، مشخصات و سازگاری قطعات را بررسی کنید.</p></div><div><h3>دسترسی سریع</h3><div class="links"><a href="/category">فروشگاه محصولات</a><a href="/about">درباره فروشگاه</a><a href="/warranty">استعلام گارانتی</a><a href="/profile">حساب و سفارش‌ها</a>${boot.user?.role === "admin" || boot.user?.role === "manager" ? '<a href="/admin">مدیریت فروشگاه</a>' : ""}</div></div><div><h3>ارتباط با فروشگاه</h3>${s.phone ? `<p><a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></p>` : ""}${s.email ? `<p>${esc(s.email)}</p>` : ""}${s.address ? `<p>${esc(s.address)}</p>` : ""}${s.hours ? `<p>${esc(s.hours)}</p>` : ""}<a class="text-link" href="/contact">فرم تماس و پشتیبانی ${icon("arrow")}</a></div></div><div class="footer-bottom"><span>© ${new Intl.DateTimeFormat("fa-IR", { year: "numeric" }).format(new Date())} ${esc(s.name)} — تمامی حقوق محفوظ است.</span><span>انتخاب دقیق، تجربه شنیداری بهتر</span></div></div></footer><nav class="bottom-nav" aria-label="منوی موبایل">${[
     ["/", "home", "خانه"],
     ["/category", "box", "محصولات"],
     ["/configurator", "sliders", "سیستم‌یاب"],
@@ -147,7 +156,7 @@ function footer() {
   ]
     .map(
       ([href, i, t]) =>
-        `<a href="${href}" class="${location.pathname === href ? "active" : ""}">${icon(i)}<span>${t}</span></a>`,
+        `<a href="${href}" ${currentLink(href)}>${icon(i)}${i === "cart" ? '<span class="badge" data-cart-badge hidden></span>' : ""}<span>${t}</span></a>`,
     )
     .join("")}</nav>`;
 }
@@ -155,22 +164,35 @@ function productCard(p) {
   const specs = Object.values(p.specs || {}).slice(0, 2);
   return `<article class="card product-card"><div class="product-visual"><a class="product-image" href="/product/${encodeURIComponent(p.slug)}">${productMedia(p.image, p.title)}<span class="product-label">${p.stock > 0 ? "موجود" : "ناموجود"}</span></a><button class="product-compare" data-compare="${esc(p.id)}" aria-label="افزودن به مقایسه">${icon("compare")}</button></div><div class="product-info"><span class="product-brand">${esc(p.brand_name || "")}</span><h3><a href="/product/${encodeURIComponent(p.slug)}">${esc(p.title)}</a></h3><div class="spec-tags">${specs.map((v) => `<span>${esc(v)}</span>`).join("")}</div>${p.reviews_count ? `<p class="rating">★ ${num(p.rating.toFixed(1))} <span class="muted">(${num(p.reviews_count)} دیدگاه)</span></p>` : ""}${p.fit_verified !== undefined ? `<span class="tag ${p.fit_verified ? "good" : "orange"}">${p.fit_verified ? "سازگاری تأییدشده" : "نیازمند بررسی نصاب"}</span>` : ""}<div class="product-bottom"><div class="price">${num(p.price)}<small>تومان</small></div><button class="btn small" data-add="${esc(p.id)}" ${p.stock < 1 ? "disabled" : ""}>${p.stock > 0 ? "افزودن" : "ناموجود"}</button></div></div></article>`;
 }
+const categoryIcons = { amps: "sliders", headunits: "radio", subwoofers: "woofer", wiring: "cable",
+  damping: "layers", dsp: "pulse", packages: "box" };
 async function home() {
   const { products, articles, bundles } = boot.home || (await api("home"));
   delete boot.home;
-  return `<section class="hero" aria-labelledby="hero-title"><div class="hero-copy"><span class="eyebrow">تجهیزات صوتی خودرو / انتخاب تخصصی</span><h1 id="hero-title">صدای خوب،<br><em>اتفاقی نیست.</em></h1><p>صدایی که دوست دارید، از انتخاب درست شروع می‌شود. قطعات را کشف کنید، کنار هم بسنجید و سیستم خودتان را بسازید.</p><div class="button-row hero-actions"><a class="btn" href="/category">کشف تجهیزات ${icon("arrow")}</a><a class="hero-secondary" href="/configurator">سیستم مناسب من ${icon("sliders")}</a></div><div class="hero-footnote">${icon("headphone")} برای مسیرهای روزمره، با جزئیات شنیدنی‌تر.</div></div><div class="hero-art" aria-hidden="true"><div class="hero-art-top"><b>AMIR SYSTEM</b><span>THE SOUND EDIT — 01</span></div><div class="speaker-stage"><div class="speaker-orbit"></div><div class="hero-driver"><div class="driver-cone"><div class="driver-cap"></div></div><i class="driver-bolt bolt-one"></i><i class="driver-bolt bolt-two"></i><i class="driver-bolt bolt-three"></i><i class="driver-bolt bolt-four"></i></div><div class="hero-tweeter"><i></i></div><span class="art-caption">PRECISION<br>IN EVERY NOTE.</span><div class="frequency-bars">${Array.from({ length: 19 }, (_, i) => `<i class="bar-${i % 5}"></i>`).join("")}</div></div><div class="hero-art-bottom"><span>صدای شما. مسیر شما.</span><span class="sound-dot">BUILT AROUND YOU</span></div></div></section><section class="trust" aria-label="خدمات فروشگاه">${[
-    ["shield", "مشخصات شفاف", "شرایط گارانتی برای هر کالا"],
-    ["truck", "ارسال سفارش", "هزینه روشن پیش از پرداخت"],
-    ["tool", "خدمات نصب", "با هماهنگی و بررسی فنی"],
-    ["headphone", "انتخاب آگاهانه", "بررسی محصول و مقایسه قطعات"],
+  return `<section class="sound-stage" aria-labelledby="hero-title">
+    <img src="/images/sound-stage-1440.jpg" srcset="/images/sound-stage-720.jpg 720w, /images/sound-stage-1440.jpg 1440w" sizes="(max-width: 700px) 100vw, 60vw" width="1440" height="960" fetchpriority="high" alt="">
+    <div class="stage-copy">
+      <span class="stage-label">${icon("pulse")} سیستم صوتی خودرو</span>
+      <h1 id="hero-title">صدای خوب، <br><em>اتفاقی نیست.</em></h1>
+      <p>خودرو و بودجه‌تان را مشخص کنید تا گزینه‌های مناسب را با هم مقایسه کنید.</p>
+      <div class="stage-actions">
+        <a class="btn" href="/configurator">سیستم‌یاب خودرو ${icon("arrow")}</a>
+        <a href="/category">مشاهده محصولات</a>
+      </div>
+    </div>
+  </section><section class="trust" aria-label="خدمات فروشگاه">${[
+    ["shield", "استعلام گارانتی", "بررسی با شماره سریال", "/warranty"],
+    ["truck", "ارسال سفارش", "مشاهده هزینه در سبد", "/cart"],
+    ["tool", "خدمات نصب", "هماهنگی با فروشگاه", "/contact"],
+    ["headphone", "راهنمای خرید", "مطالعه و مقایسه تجهیزات", "/blog"],
   ]
     .map(
-      ([i, t, d]) =>
-        `<div class="trust-item">${icon(i)}<div><strong>${t}</strong><span>${d}</span></div></div>`,
+      ([i, t, d, href]) =>
+        `<a href="${href}" class="trust-item">${icon(i)}<div><strong>${t}</strong><span>${d}</span></div></a>`,
     )
     .join(
       "",
-    )}</section><section class="section"><div class="section-head"><div><span class="eyebrow">از کجا شروع کنیم؟</span><h2>جهان صدای خودرو</h2></div><a href="/category" class="text-link">همه دسته‌ها ${icon("arrow")}</a></div><div class="categories">${boot.categories.map((c) => `<a class="cat" href="/category/${encodeURIComponent(c.slug)}"><span class="cat-icon">${icon(c.slug.includes("amp") ? "sliders" : c.slug.includes("head") ? "box" : "speaker")}</span>${esc(c.title.split("(")[0].trim())}</a>`).join("")}</div></section><section class="section"><div class="section-head"><div><span class="eyebrow">انتخاب‌های فروشگاه</span><h2>تجهیزات برای صدای دلخواه شما</h2></div><a class="text-link" href="/category">مشاهده همه ${icon("arrow")}</a></div><div class="product-grid">${products.items.map(productCard).join("")}</div></section><section class="section split-banner"><div><span class="eyebrow">خودرو و بودجه شما</span><h2>انتخاب سیستم را ساده‌تر کنید</h2><p>بودجه و خودروی خود را مشخص کنید؛ پیشنهادها را همراه با محدودیت‌های فنی ببینید.</p></div><a href="/configurator" class="btn">شروع سیستم‌یاب ${icon("arrow")}</a></section>${bundles.length ? `<section class="section"><div class="section-head"><h2>پکیج‌های هماهنگ</h2></div><div class="article-grid">${bundles.map((b) => `<article class="card padded"><span class="eyebrow">پکیج آماده</span><h3>${esc(b.title)}</h3><p class="small">${esc(b.description)}</p><div class="price">${b.available ? money(b.price) : "فعلاً قابل سفارش نیست"}</div><button class="btn mt" ${!b.available ? "disabled" : ""} data-add="${esc(b.id)}" data-kind="bundle">افزودن پکیج</button></article>`).join("")}</div></section>` : ""}<section class="section"><div class="section-head"><h2>برندهای کاتالوگ</h2></div><div class="brand-strip">${boot.brands.map((b) => `<a href="/category?brand=${encodeURIComponent(b.id)}">${esc(b.title)}</a>`).join("")}</div></section><section class="section"><div class="section-head"><div><span class="eyebrow">بیشتر بدانید</span><h2>مجله انتخاب و نصب</h2></div><a class="text-link" href="/blog">همه مطالب ${icon("arrow")}</a></div><div class="article-grid">${articles
+    )}</section><section class="section"><div class="section-head"><div><h2>دسته‌بندی تجهیزات</h2></div><a href="/category" class="text-link">همه محصولات ${icon("arrow")}</a></div><div class="categories">${boot.categories.map((c) => `<a class="cat" href="/category/${encodeURIComponent(c.slug)}"><span class="cat-icon">${icon(categoryIcons[c.slug] || "speaker")}</span>${esc(c.title.split("(")[0].trim())}</a>`).join("")}</div></section><section class="section"><div class="section-head"><div><span class="eyebrow">انتخاب‌های فروشگاه</span><h2>تجهیزات برای صدای دلخواه شما</h2></div><a class="text-link" href="/category">مشاهده همه ${icon("arrow")}</a></div><div class="product-grid">${products.items.map(productCard).join("")}</div></section><section class="section split-banner"><div><span class="eyebrow">خودرو و بودجه شما</span><h2>انتخاب سیستم را ساده‌تر کنید</h2><p>بودجه و خودروی خود را مشخص کنید؛ پیشنهادها را همراه با محدودیت‌های فنی ببینید.</p></div><a href="/configurator" class="btn">شروع سیستم‌یاب ${icon("arrow")}</a></section>${bundles.length ? `<section class="section"><div class="section-head"><h2>پکیج‌های هماهنگ</h2></div><div class="article-grid">${bundles.map((b) => `<article class="card padded"><span class="eyebrow">پکیج آماده</span><h3>${esc(b.title)}</h3><p class="small">${esc(b.description)}</p><div class="price">${b.available ? money(b.price) : "فعلاً قابل سفارش نیست"}</div><button class="btn mt" ${!b.available ? "disabled" : ""} data-add="${esc(b.id)}" data-kind="bundle">افزودن پکیج</button></article>`).join("")}</div></section>` : ""}<section class="section"><div class="section-head"><h2>برندهای کاتالوگ</h2></div><div class="brand-strip">${boot.brands.map((b) => `<a href="/category?brand=${encodeURIComponent(b.id)}">${esc(b.title)}</a>`).join("")}</div></section><section class="section"><div class="section-head"><div><span class="eyebrow">بیشتر بدانید</span><h2>مجله انتخاب و نصب</h2></div><a class="text-link" href="/blog">همه مطالب ${icon("arrow")}</a></div><div class="article-grid">${articles
     .slice(0, 3)
     .map(
       (a, i) =>
@@ -451,28 +473,6 @@ async function blogPage(key) {
   const articles = await api("articles");
   return `${head("مجله انتخاب و نصب")}<div class="article-grid">${articles.map((a, i) => `<article class="card article-card"><div class="article-num">${String(i + 1).padStart(2, "0")}</div><span class="eyebrow">${esc(a.category)}</span><h2 class="mt">${esc(a.title)}</h2><p>${esc(a.summary)}</p><a class="text-link" href="/article/${encodeURIComponent(a.slug)}">مطالعه راهنما ${icon("arrow")}</a></article>`).join("")}</div>`;
 }
-const adminSections = [
-  ["overview", "داشبورد"],
-  ["products", "محصولات"],
-  ["orders", "سفارش‌ها و فاکتورها"],
-  ["stock_movements", "انبار و رسیدها"],
-  ["categories", "دسته‌بندی‌ها"],
-  ["brands", "برندها"],
-  ["vehicles", "خودروها"],
-  ["bundles", "پکیج‌های قطعه‌محور"],
-  ["coupons", "کدهای تخفیف"],
-  ["reviews", "دیدگاه‌ها"],
-  ["contacts", "پیام‌های پشتیبانی"],
-  ["warranties", "گارانتی‌ها"],
-  ["services", "خدمات نصب"],
-  ["articles", "مجله و راهنماها"],
-  ["users", "کاربران و دسترسی"],
-  ["finance", "گزارش دریافت و بازپرداخت"],
-  ["ledger_entries", "اسناد دریافت و برگشت"],
-  ["audit_logs", "سوابق تغییرات"],
-  ["health", "سلامت و آمادگی نصب"],
-  ["settings", "تنظیمات فروشگاه"],
-];
 let adminRows = [],
   adminKind = "overview",
   adminProducts = [];
@@ -538,25 +538,14 @@ async function adminPage() {
     );
   const params = new URLSearchParams(location.search);
   adminKind = params.get("section") || "overview";
-  if (!adminSections.some(([key]) => key === adminKind)) adminKind = "overview";
-  const name =
-    adminSections.find((x) => x[0] === adminKind)?.[1] || "مدیریت فروشگاه";
+  const sections = sectionsFor(boot.user.role);
+  const links = sections.flatMap(([, entries]) => entries);
+  const [key, name] = links.find(([id]) => id === adminKind) ?? links[0];
+  adminKind = key;
   let content = "";
   if (adminKind === "overview") {
     const data = await api("admin/overview");
-    content = `<div class="welcome-box"><div><span class="eyebrow">اتاق کنترل فروشگاه</span><h2 class="mt">${esc(boot.user.name)}، خوش آمدید</h2><p>سفارش‌ها، موجودی و دریافت‌های تأییدشده را از همین‌جا دنبال کنید.</p></div>${icon("chart")}</div><div class="stats-grid">${[
-      ["محصولات ثبت‌شده", num(data.products), "کاتالوگ فروشگاه"],
-      ["سفارش‌ها", num(data.orders), "همه وضعیت‌ها"],
-      ["دریافت تأییدشده", money(data.paid_amount), "بر مبنای پرداخت ثبت‌شده"],
-      ["موجودی کم", num(data.low_stock), "کالاهای فعال زیر آستانهٔ انبار", "/admin?section=products&stock=low"],
-    ]
-      .map(
-        ([t, v, d, url]) =>
-          `<article class="card stat"><span class="label">${url ? `<a class="text-link" href="${url}">${t}</a>` : t}</span><div class="value">${v}</div><span class="hint">${d}</span></article>`,
-      )
-      .join(
-        "",
-      )}</div><section class="card notice-list"><h3>نیازمند رسیدگی</h3><p>${num(data.new_messages)} پیام تازه در پشتیبانی</p><p>${num(data.pending_reviews)} دیدگاه در انتظار بررسی</p><ul class="order-history"><li><a class="text-link" href="/admin?section=orders&status=ready_to_pack">${num(data.ready_to_pack)} سفارش در صف آماده‌سازی</a></li><li><a class="text-link" href="/admin?section=orders&status=transfer_review">${num(data.transfer_review)} رسید واریز در انتظار تأیید</a></li><li><a class="text-link" href="/admin?section=orders&status=unknown_payments">${num(data.unknown_payments)} پرداخت آنلاین نامشخص</a></li><li><a class="text-link" href="/admin?section=orders&status=payment_review">${num(data.payment_review)} دریافت دیرهنگام نیازمند رسیدگی</a></li><li><a class="text-link" href="/admin?section=orders&status=shipping_exceptions">${num(data.shipping_exceptions)} مرسوله نیازمند پیگیری</a></li><li><a class="text-link" href="/admin?section=orders&status=return_expected">${num(data.returns_expected)} مرجوعی در انتظار دریافت انبار</a></li></ul><div class="button-row"><a class="btn secondary small" href="/admin?section=orders">مدیریت سفارش‌ها</a><a class="btn secondary small" href="/admin?section=stock_movements">بررسی انبار</a></div></section><section class="card notice-list"><h3>کنترل‌های فروشگاه</h3><p>مبلغ سفارش در سرور محاسبه می‌شود. موجودی و سندهای مالی با عملیات مربوط به خود ثبت می‌شوند. برای قیمت، گارانتی و مشخصات کالا اطلاعات تأییدشده وارد کنید.</p></section>`;
+    content = dashboard(data, boot.user, data.checkout_paused ?? boot.store.checkout_paused);
   } else if (adminKind === "health") {
     const data = await api("admin/health");
     const rows = [...data.checks, ...data.deployment_checks];
@@ -717,21 +706,8 @@ async function adminPage() {
     "articles",
     "services",
   ].includes(adminKind);
-  return `${head("مدیریت فروشگاه", "پنل مدیریت", `<a class="text-link" href="/">نمای فروشگاه ${icon("arrow")}</a>`)}<div class="admin"><aside class="card admin-nav">${adminSections
-    .filter(
-      ([key]) =>
-        boot.user.role === "admin" ||
-        !["users", "settings", "coupons", "warranties", "services", "finance"].includes(
-          key,
-        ),
-    )
-    .map(
-      ([key, t]) =>
-        `<a href="/admin?section=${key}" class="${adminKind === key ? "active" : ""}">${t}</a>`,
-    )
-    .join(
-      "",
-    )}</aside><section><div class="admin-top"><h2>${name}</h2><div class="button-row">${canCreate ? '<button class="btn small" data-admin-action="new">+ افزودن</button>' : ""}${adminKind === "stock_movements" ? '<button class="btn small" data-admin-action="stock">ثبت یا بررسی رسید انبار</button>' : ""}</div></div>${content}</section></div>`;
+  return `<div class="admin workspace">${adminNav(sections, adminKind)}
+    <section><div class="admin-top"><h1>${name}</h1><div class="button-row">${canCreate ? '<button class="btn small" data-admin-action="new">+ افزودن</button>' : ""}${adminKind === "stock_movements" ? '<button class="btn small" data-admin-action="stock">ثبت یا بررسی رسید انبار</button>' : ""}</div></div>${content}</section></div>`;
 }
 async function adminEditor(row = null) {
   let fields = "",
@@ -1071,13 +1047,19 @@ async function route() {
     content = `<div class="notice error mt">${esc(e.message)}</div>${empty("این بخش فعلاً در دسترس نیست", "اگر اتصال شما برقرار است، کمی بعد دوباره تلاش کنید.", "/", "بازگشت به فروشگاه")}`;
   }
   if (current !== seq) return;
+  const managing = path === "/admin" && ["admin", "manager"].includes(boot.user?.role);
   $("#app").innerHTML =
-    header() +
+    (managing ? adminHeader(boot.store) : header()) +
     (boot.store.checkout_paused && !["admin", "cart"].includes(parts[0])
       ? '<div class="container notice" role="status">ثبت سفارش جدید موقتاً متوقف است. سفارش‌های قبلی قابل پیگیری هستند.</div>'
       : "") +
     `<main id="main" tabindex="-1" class="container">${content}</main>` +
-    footer();
+    (managing ? adminTabs(adminKind) : footer());
+  const activeSection = $(".workspace .admin-nav a.active");
+  if (activeSection && activeSection.offsetParent) {
+    const menu = activeSection.parentElement;
+    menu.scrollTop = Math.max(0, activeSection.offsetTop - menu.clientHeight / 2);
+  }
   const shippingMode = $("#settings-form select[name=shipping_mode]");
   if (shippingMode) {
     const syncFields = () => {
@@ -1319,6 +1301,10 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("change", (e) => {
   if (e.target.name === "product_id" && e.target.form?.id === "stock-form") {
     e.target.form.dataset.expectedStock = adminProducts.find((p) => p.id === e.target.value)?.stock ?? 0;
+  }
+  if (e.target.id === "workspace-section") {
+    navigate("/admin?section=" + encodeURIComponent(e.target.value));
+    return;
   }
   if (e.target.id === "sort") {
     const params = new URLSearchParams(location.search);
