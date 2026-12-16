@@ -51,6 +51,16 @@ final class Shop
             ]);
         }
     }
+    public function recordServerError(string $requestId): void
+    {
+        $this->db->tx(function () use ($requestId) {
+            $row = $this->db->lock("SELECT value FROM settings WHERE id=?", ["recent_errors"]);
+            $recent = $row ? decode_json($row["value"]) : [];
+            array_unshift($recent, ["at" => dt(), "request" => $requestId]);
+            $this->settingSave("recent_errors", array_slice($recent, 0, 10));
+        });
+    }
+
     public function audit(
         $actor,
         string $action,

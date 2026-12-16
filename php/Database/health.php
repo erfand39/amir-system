@@ -79,6 +79,11 @@ function health_report(Shop $shop): array
             ["maintenance", "اجرای موفق نگهداری در ۱۵ دقیقهٔ اخیر در صورت فعال بودن کرون",
                 !$cfg["maintenance_cron"] || $cronRecent],
         ];
+        foreach (Guides::TITLES as $key => $title) {
+            if ($key !== "faq") {
+                $deployment[] = ["guide_" . $key, "تکمیل متن فروشگاه برای «" . $title . "»", !empty($store["guide_" . $key])];
+            }
+        }
         if ($sms["auth"] || $sms["orders"]) {
             $deployment[] = ["sms_setup", "پیکربندی پیامک و جدول‌های آن", $sms["installed"] && $sms["gateway"] && (!$sms["auth"] || $sms["auth_ready"])];
             $deployment[] = ["sms_worker", "اجرای پردازش پیامک در پنج دقیقه اخیر", is_string($smsRun) && $smsRun >= later(-300) && $smsRun <= dt()];
@@ -86,6 +91,7 @@ function health_report(Shop $shop): array
         }
         $integrity = !array_filter($checks, fn($c) => $c["status"] !== "pass");
         return [
+            "recent_errors" => $shop->setting("recent_errors"),
             "maintenance_last_success" => $lastRun,
             "maintenance_cron" => $cfg["maintenance_cron"],
             "sms" => $sms,

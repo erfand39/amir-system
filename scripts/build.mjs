@@ -8,7 +8,19 @@ const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 
 const version = read("VERSION.txt").match(/^Version (\d+\.\d+\.\d+)$/m)?.[1];
 if (!version) throw new Error("Missing release number in VERSION.txt");
 
+// Keep the spreadsheet writer off the public storefront's critical path.
+const reports = (await build({
+  entryPoints: ["src/js/reports.js"], bundle:true, format:"esm", minify:true, write:false,
+})).outputFiles[0].text;
+const reportPath = `/assets/reports.${version}.${hash(reports)}.min.js`;
+
 const bundle = await build({
+  plugins: [{
+    name: "admin-reports",
+    setup(builder) {
+      builder.onResolve({ filter: /^\.\/reports\.js$/ }, () => ({ path:reportPath, external:true }));
+    },
+  }],
   entryPoints: ["src/js/app.js"],
   bundle: true,
   format: "esm",
@@ -37,6 +49,10 @@ const sw = replaceOne(updateAssets("public/sw.js"), /"amir-shell-v[^"]+"/g,
 
 for (const [path, text] of [
   ["public" + app, js],
+  ["public" + reportPath, reports],
+  ...["public/404.html", "public/offline.html"].map(path => [
+    path, replaceOne(read(path), /\/assets\/style(?:\.[\d.]+\.[a-f0-9]+\.min)?\.css/g, style),
+  ]),
   ["public" + style, css],
   ["public/index.html", html],
   ["public/sw.js", sw],

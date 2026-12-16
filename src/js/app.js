@@ -1,6 +1,7 @@
 import { adminHeader, adminNav, adminTabs, dashboard, sectionsFor } from "./dashboard.js";
-import { paymentLabels, paymentChoices, summary, shippingSettings, maintenanceInfo } from "./checkout.js";
+import { paymentLabels, paymentChoices, summary, shippingSettings, maintenanceInfo, recentErrors } from "./checkout.js";
 import { esc, num, money, stamp } from "./format.js";
+import { announcement, contentSettings, guides, guideLinks, guidePage } from "./guides.js";
 import { smsForm, startResendTimer } from "./sms.js";
 import { preferences, readList } from "./preferences.js";
 import { icon } from "./icons.js";
@@ -43,6 +44,8 @@ async function api(path, options = {}) {
     response = await fetch("/api/" + path, {
       method,
       credentials: "same-origin",
+      ...(typeof AbortSignal !== "undefined" && AbortSignal.timeout && (method === "GET" || path === "orders" || path === "orders/recover")
+        ? { signal: AbortSignal.timeout(25000) } : {}),
       headers: {
         Accept: "application/json",
         ...(method === "GET"
@@ -148,7 +151,7 @@ function header() {
 }
 function footer() {
   const s = boot.store;
-  return `<footer class="footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="/"><span class="brand-mark">${icon("pulse")}</span><span><b>${esc(s.name)}</b><small>سیستم صوتی خودرو</small></span></a><p>تجهیزات صوتی خودرو برای سلیقه‌ها و بودجه‌های متفاوت.<br>پیش از خرید، مشخصات و سازگاری قطعات را بررسی کنید.</p></div><div><h3>دسترسی سریع</h3><div class="links"><a href="/category">فروشگاه محصولات</a><a href="/about">درباره فروشگاه</a><a href="/warranty">استعلام گارانتی</a><a href="/profile">حساب و سفارش‌ها</a>${boot.user?.role === "admin" || boot.user?.role === "manager" ? '<a href="/admin">مدیریت فروشگاه</a>' : ""}</div></div><div><h3>ارتباط با فروشگاه</h3>${s.phone ? `<p><a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></p>` : ""}${s.email ? `<p>${esc(s.email)}</p>` : ""}${s.address ? `<p>${esc(s.address)}</p>` : ""}${s.hours ? `<p>${esc(s.hours)}</p>` : ""}<a class="text-link" href="/contact">فرم تماس و پشتیبانی ${icon("arrow")}</a></div></div><div class="footer-bottom"><span>© ${new Intl.DateTimeFormat("fa-IR", { year: "numeric" }).format(new Date())} ${esc(s.name)} — تمامی حقوق محفوظ است.</span><span>انتخاب دقیق، تجربه شنیداری بهتر</span></div></div></footer><nav class="bottom-nav" aria-label="منوی موبایل">${[
+  return `<footer class="footer"><div class="container"><div class="footer-grid"><div><a class="brand" href="/"><span class="brand-mark">${icon("pulse")}</span><span><b>${esc(s.name)}</b><small>سیستم صوتی خودرو</small></span></a><p>تجهیزات صوتی خودرو برای سلیقه‌ها و بودجه‌های متفاوت.<br>پیش از خرید، مشخصات و سازگاری قطعات را بررسی کنید.</p></div><div><h3>دسترسی سریع</h3><div class="links"><a href="/category">فروشگاه محصولات</a><a href="/about">درباره فروشگاه</a><a href="/warranty">استعلام گارانتی</a><a href="/profile">حساب و سفارش‌ها</a>${boot.user?.role === "admin" || boot.user?.role === "manager" ? '<a href="/admin">مدیریت فروشگاه</a>' : ""}</div></div><div><h3>ارتباط با فروشگاه</h3>${s.phone ? `<p><a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></p>` : ""}${s.email ? `<p>${esc(s.email)}</p>` : ""}${s.address ? `<p>${esc(s.address)}</p>` : ""}${s.hours ? `<p>${esc(s.hours)}</p>` : ""}<a class="text-link" href="/contact">فرم تماس و پشتیبانی ${icon("arrow")}</a></div></div>${guideLinks()}<div class="footer-bottom"><span>© ${new Intl.DateTimeFormat("fa-IR", { year: "numeric" }).format(new Date())} ${esc(s.name)} — تمامی حقوق محفوظ است.</span><span>انتخاب دقیق، تجربه شنیداری بهتر</span></div></div></footer><nav class="bottom-nav" aria-label="منوی موبایل">${[
     ["/", "home", "خانه"],
     ["/category", "box", "محصولات"],
     ["/configurator", "sliders", "سیستم‌یاب"],
@@ -170,7 +173,7 @@ const categoryIcons = { amps: "sliders", headunits: "radio", subwoofers: "woofer
 async function home() {
   const { products, articles, bundles } = boot.home || (await api("home"));
   delete boot.home;
-  return `<section class="sound-stage" aria-labelledby="hero-title">
+  return `${announcement(boot.store.banner_home)}<section class="sound-stage" aria-labelledby="hero-title">
     <img src="/images/sound-stage-1440.jpg" srcset="/images/sound-stage-720.jpg 720w, /images/sound-stage-1440.jpg 1440w" sizes="(max-width: 700px) 100vw, 60vw" width="1440" height="960" fetchpriority="high" alt="">
     <div class="stage-copy">
       <span class="stage-label">${icon("pulse")} سیستم صوتی خودرو</span>
@@ -339,10 +342,10 @@ async function cartPage() {
     !quote.checkout_paused && new URLSearchParams(location.search).get("step") === "delivery";
   deliveryAddresses =
     delivery && boot.user ? (await api("auth/profile")).addresses : [];
-  return `${head("سبد خرید و تکمیل سفارش")}<div class="steps"><span class="${!delivery ? "active" : ""}">۱. بررسی سبد</span><span class="${delivery ? "active" : ""}">۲. اطلاعات تحویل</span><span>۳. ثبت و پرداخت</span></div><div class="cart-layout${delivery ? " delivery-layout" : ""}"><section>${
+  return `${head("سبد خرید و تکمیل سفارش")}${announcement(boot.store.banner_cart)}<div class="steps"><span class="${!delivery ? "active" : ""}">۱. بررسی سبد</span><span class="${delivery ? "active" : ""}">۲. اطلاعات تحویل</span><span>۳. ثبت و پرداخت</span></div><div class="cart-layout${delivery ? " delivery-layout" : ""}"><section>${
     !delivery
       ? `${quote.items.map((p, i) => `<article class="card cart-line"><img src="${esc(p.image || "/images/placeholder.svg")}" alt="${esc(p.title)}"><div><h3>${esc(p.title)}</h3><span class="small muted">${money(p.unit_price)} برای هر واحد</span></div><div class="stepper"><button data-cart-qty="${cart.findIndex((c) => c.id === p.id && (c.kind || "product") === p.kind)}" data-delta="-1" aria-label="کاهش تعداد">−</button><span>${num(p.qty)}</span><button data-cart-qty="${cart.findIndex((c) => c.id === p.id && (c.kind || "product") === p.kind)}" data-delta="1" aria-label="افزایش تعداد">+</button></div><div class="price line-price">${num(p.line_total)}<small>تومان</small></div><button class="icon-btn remove" data-remove="${cart.findIndex((c) => c.id === p.id && (c.kind || "product") === p.kind)}" aria-label="حذف ${esc(p.title)}">${icon("trash")}</button></article>`).join("")}<form id="coupon-form" class="card padded"><label class="small" for="coupon">کد تخفیف دارید؟</label><div class="coupon mt"><input id="coupon" name="coupon" value="${esc(coupon)}" placeholder="کد تخفیف" dir="ltr"><button class="btn secondary">بررسی کد</button></div>${quote.coupon_code ? `<p class="small stock-note mt">کد ${esc(quote.coupon_code)} معتبر است؛ تخفیف در مبلغ نهایی لحاظ شده است.</p>` : ""}<div class="form-error" role="alert"></div></form><form id="service-form" class="card padded mt">${select("service_id", "خدمات نصب", [["", "بدون خدمات نصب"], ...boot.services.map((s) => [s.id, `${s.title} — ${money(s.price_toman)}`])], serviceId)}<button class="btn secondary small">محاسبه خدمات</button><p class="small muted mt">درخواست نصب پس از ثبت، نیازمند هماهنگی زمان با فروشگاه است.</p></form>`
-      : `<form id="checkout-form" data-total="${quote.total_amount}" class="card padded"><h2>اطلاعات تحویل</h2>${deliveryAddresses.length ? select("saved_address", "انتخاب از آدرس‌های شما", [["", "آدرس جدید"], ...deliveryAddresses.map((a) => [a.id, a.name + " — " + a.city + "، " + a.address])]) : ""}<div class="form-grid">${field("customer_name", "نام و نام خانوادگی تحویل‌گیرنده", deliveryDraft.customer_name ?? boot.user?.name ?? "", "text", true)}${field("mobile", "شماره همراه", deliveryDraft.mobile ?? boot.user?.phone ?? "", "tel", true)}${field("province", "استان", deliveryDraft.province ?? "", "text", true)}${field("city", "شهر", deliveryDraft.city ?? "", "text", true)}${field("address", "آدرس کامل", deliveryDraft.address ?? "", "textarea", true, "wide")}${field("postal_code", "کد پستی ۱۰ رقمی", deliveryDraft.postal_code ?? "", "text", true)}</div>${!boot.user ? '<p class="small muted">برای پیگیری از دستگاه دیگر، <a href="/login" class="text-link">وارد حساب شوید</a> یا بعد از خرید در همین مرورگر حساب بسازید. در خرید مهمان، شماره پیگیری را نگه دارید.</p>' : ""}${paymentChoices(quote, deliveryDraft.payment_method)}</form>`
+      : `<form id="checkout-form" data-total="${quote.total_amount}" class="card padded"><h2>اطلاعات تحویل</h2>${deliveryAddresses.length ? select("saved_address", "انتخاب از آدرس‌های شما", [["", "آدرس جدید"], ...deliveryAddresses.map((a) => [a.id, a.name + " — " + a.city + "، " + a.address])]) : ""}<div class="form-grid">${field("customer_name", "نام و نام خانوادگی تحویل‌گیرنده", deliveryDraft.customer_name ?? boot.user?.name ?? "", "text", true)}${field("mobile", "شماره همراه", deliveryDraft.mobile ?? boot.user?.phone ?? "", "tel", true)}${field("province", "استان", deliveryDraft.province ?? "", "text", true)}${field("city", "شهر", deliveryDraft.city ?? "", "text", true)}${field("address", "آدرس کامل", deliveryDraft.address ?? "", "textarea", true, "wide")}${field("postal_code", "کد پستی ۱۰ رقمی", deliveryDraft.postal_code ?? "", "text", true)}</div>${!boot.user ? '<p class="small muted">برای پیگیری از دستگاه دیگر، <a href="/login" class="text-link">وارد حساب شوید</a> یا بعد از خرید در همین مرورگر حساب بسازید. در خرید مهمان، شماره پیگیری را نگه دارید.</p>' : ""}<aside class="checkout-help"><strong>پیش از ثبت سفارش</strong>${guideLinks("", true)}</aside>${paymentChoices(quote, deliveryDraft.payment_method)}</form>`
   }</section>${summary(quote, !delivery)}</div>`;
 }
 async function authPage(register = false, setup = false) {
@@ -396,7 +399,7 @@ async function orderPage(oid, invoice = false) {
     )
     .join(
       "",
-    )}</div>${!invoice ? orderTimeline(o) : ""}${shipmentSummary(o)}${!invoice ? `<div class="no-print">${customerOrderActions(o)}</div>` : ""}<div class="button-row mt no-print">${!invoice && o.payment_method === "online" && o.status === "pending_payment" && o.payment_status !== "paid" && !o.payment_uncertain ? `<button class="btn" data-pay="${esc(o.id)}">پرداخت آنلاین ${icon("lock")}</button>` : ""}${!invoice && o.can_recheck_online ? `<button class="btn secondary" data-recheck-payment="${esc(o.id)}">استعلام از درگاه</button>` : ""}${invoice ? `<a class="btn secondary" href="/order/${encodeURIComponent(o.id)}">جزئیات سفارش</a>` : `<a class="btn secondary" href="/invoice/${encodeURIComponent(o.id)}">نمای صورت‌حساب</a>`}<button class="btn secondary" data-action="print">${icon("print")} چاپ</button><a class="text-link" href="/profile">حساب و سفارش‌ها</a></div></section>`;
+    )}</div>${!invoice ? orderTimeline(o) : ""}${shipmentSummary(o)}${!invoice ? `<div class="no-print">${customerOrderActions(o)}<div class="button-row mt"><button type="button" class="btn secondary small" data-action="refresh-page">به‌روزرسانی وضعیت</button><a class="text-link" href="/returns">راهنمای مرجوعی</a><a class="text-link" href="/contact">پشتیبانی</a></div></div>` : ""}<div class="button-row mt no-print">${!invoice && o.payment_method === "online" && o.status === "pending_payment" && o.payment_status !== "paid" && !o.payment_uncertain ? `<button class="btn" data-pay="${esc(o.id)}">پرداخت آنلاین ${icon("lock")}</button>` : ""}${!invoice && o.can_recheck_online ? `<button class="btn secondary" data-recheck-payment="${esc(o.id)}">استعلام از درگاه</button>` : ""}${invoice ? `<a class="btn secondary" href="/order/${encodeURIComponent(o.id)}">جزئیات سفارش</a>` : `<a class="btn secondary" href="/invoice/${encodeURIComponent(o.id)}">نمای صورت‌حساب</a>`}<button class="btn secondary" data-action="print">${icon("print")} چاپ</button><a class="text-link" href="/profile">حساب و سفارش‌ها</a></div></section>`;
 }
 async function profilePage() {
   if (!boot.user) return authPage();
@@ -563,16 +566,17 @@ async function adminPage() {
       warn: "نیازمند تنظیم",
       fail: "نیازمند رسیدگی",
     };
-    content = `<section class="card padded"><h2>سلامت داده و تنظیمات استقرار</h2><p class="muted mt">موتور دیتابیس: ${esc(data.database)} — نسخهٔ ساختار: ${num(data.schema_version)}</p><div class="notice ${data.integrity_ok ? "" : "error"}">${data.integrity_ok ? "در بررسی‌های انجام‌شده ناسازگاری داده پیدا نشد." : "ناسازگاری داده پیدا شد؛ پیش از اصلاح، پشتیبان بگیرید و علت را بررسی کنید."}</div><div class="table-scroll"><table class="data"><thead><tr><th>بررسی</th><th>نتیجه</th><th>تعداد مغایرت</th></tr></thead><tbody>${rows.map((c) => `<tr><td class="wrap">${esc(c.label)}</td><td><span class="tag ${c.status === "pass" ? "good" : "orange"}">${labels[c.status] || esc(c.status)}</span></td><td>${c.count === undefined ? "—" : num(c.count)}</td></tr>`).join("")}</tbody></table></div><p class="mt">${num(data.pending_payment_reviews)} سفارش نیازمند بررسی پرداخت؛ ${num(data.unknown_payments)} درخواست پرداخت با نتیجهٔ نامشخص.</p><p class="small muted">${data.online_payment_configured ? "اطلاعات درگاه تنظیم شده است؛ انجام تراکنش واقعی هنوز باید تأیید شود." : "درگاه آنلاین تنظیم نشده است."}</p>${maintenanceInfo(data)}<div class="notice">${esc(data.notice)}</div><button class="btn secondary" data-action="refresh-health">بررسی دوباره</button></section>`;
+    content = `<section class="card padded"><h2>سلامت داده و تنظیمات استقرار</h2><p class="muted mt">موتور دیتابیس: ${esc(data.database)} — نسخهٔ ساختار: ${num(data.schema_version)}</p><div class="notice ${data.integrity_ok ? "" : "error"}">${data.integrity_ok ? "در بررسی‌های انجام‌شده ناسازگاری داده پیدا نشد." : "ناسازگاری داده پیدا شد؛ پیش از اصلاح، پشتیبان بگیرید و علت را بررسی کنید."}</div><div class="table-scroll"><table class="data"><thead><tr><th>بررسی</th><th>نتیجه</th><th>تعداد مغایرت</th></tr></thead><tbody>${rows.map((c) => `<tr><td class="wrap">${esc(c.label)}</td><td><span class="tag ${c.status === "pass" ? "good" : "orange"}">${labels[c.status] || esc(c.status)}</span></td><td>${c.count === undefined ? "—" : num(c.count)}</td></tr>`).join("")}</tbody></table></div><p class="mt">${num(data.pending_payment_reviews)} سفارش نیازمند بررسی پرداخت؛ ${num(data.unknown_payments)} درخواست پرداخت با نتیجهٔ نامشخص.</p><p class="small muted">${data.online_payment_configured ? "اطلاعات درگاه تنظیم شده است؛ انجام تراکنش واقعی هنوز باید تأیید شود." : "درگاه آنلاین تنظیم نشده است."}</p>${maintenanceInfo(data)}${recentErrors(data.recent_errors)}<div class="notice">${esc(data.notice)}</div><button class="btn secondary" data-action="refresh-page">بررسی دوباره</button></section>`;
   } else if (adminKind === "finance") {
     const query = new URLSearchParams();
     for (const key of ["from", "to"]) if (params.get(key)) query.set(key, params.get(key));
-    const report = await api("admin/finance?" + query);
+    const [report, { salesReport }] = await Promise.all([api("admin/finance?" + query), import("./reports.js")]);
+    const period = ["month", "week"].includes(params.get("period")) ? params.get("period") : "day";
     const rows = report.items.map((row) => `<tr><th scope="row">${esc(paymentLabels[row.method])}</th><td>${money(row.received)} · ${num(row.payment_count)} مورد</td><td>${money(row.refunded)} · ${num(row.refund_count)} مورد</td><td>${money(row.net)}</td></tr>`);
-    content = `<form id="finance-filter" class="card padded form-grid">${field("from", "از تاریخ میلادی", report.from, "date", true)}${field("to", "تا تاریخ میلادی", report.to, "date", true)}<div class="form-error" role="alert"></div><button class="btn">نمایش گزارش</button></form><div class="card padded mt"><div class="table-scroll"><table class="data"><thead><tr><th scope="col">روش پرداخت</th><th scope="col">دریافت</th><th scope="col">برگشت وجه</th><th scope="col">خالص دریافت</th></tr></thead><tbody>${rows.join("") || '<tr><td colspan="4">در این بازه دریافت یا بازپرداختی ثبت نشده است.</td></tr>'}</tbody></table></div>${rows.length ? '<button type="button" class="btn secondary small mt" data-action="finance-csv" data-from="' + report.from + '" data-to="' + report.to + '">دریافت CSV</button>' : ""}</div>`;
+    content = `<form id="finance-filter" class="card padded form-grid"><input type="hidden" name="period" value="${period}">${field("from", "از تاریخ میلادی", report.from, "date", true)}${field("to", "تا تاریخ میلادی", report.to, "date", true)}<div class="form-error" role="alert"></div><button class="btn">نمایش گزارش</button></form>${salesReport(report, period)}<div class="card padded mt"><div class="table-scroll"><table class="data"><thead><tr><th scope="col">روش پرداخت</th><th scope="col">دریافت</th><th scope="col">برگشت وجه</th><th scope="col">خالص دریافت</th></tr></thead><tbody>${rows.join("") || '<tr><td colspan="4">در این بازه دریافت یا بازپرداختی ثبت نشده است.</td></tr>'}</tbody></table></div>${rows.length ? '<button type="button" class="btn secondary small mt" data-action="finance-csv" data-from="' + report.from + '" data-to="' + report.to + '">دریافت CSV</button>' : ""}</div>`;
   } else if (adminKind === "settings") {
     const data = await api("admin/settings");
-    content = `<form id="settings-form" class="card padded"><div class="form-grid">${field("name", "نام فروشگاه", data.name, "text", true)}${field("tagline", "معرفی کوتاه", data.tagline)}${field("phone", "تلفن پاسخ‌گویی", data.phone, "tel")}${field("email", "ایمیل پاسخ‌گویی", data.email, "email")}${field("address", "آدرس دقیق فروشگاه", data.address, "textarea", false, "wide")}${field("hours", "ساعت کاری", data.hours)}${field("currency_rate", "نرخ هر دلار (تومان)", data.currency_rate, "number", true)}${field("cod_reservation_hours", "مهلت رزرو پرداخت در محل (۱ تا ۱۶۸ ساعت)", data.cod_reservation_hours ?? 24, "number", true)}${shippingSettings(data)}${field("installation_free_from", "نصب رایگان از مبلغ (تومان)", data.installation_free_from, "number", true)}${field("latitude", "عرض جغرافیایی", data.latitude ?? "", "number")}${field("longitude", "طول جغرافیایی", data.longitude ?? "", "number")}${field("about", "درباره فروشگاه", data.about, "textarea", false, "wide")}${field("transfer_instructions", "راهنمای واریز بانکی برای خریدار", data.transfer_instructions || "", "textarea", false, "wide")}</div><label class="check"><input name="checkout_paused" type="checkbox" ${data.checkout_paused ? "checked" : ""}>توقف موقت ثبت سفارش جدید</label><p class="small muted">مشاهده فروشگاه، پیگیری و پرداخت سفارش‌های قبلی همچنان امکان‌پذیر است.</p><label class="check"><input name="cod_enabled" type="checkbox" ${data.cod_enabled ? "checked" : ""}>پرداخت در محل فعال باشد</label><label class="check"><input name="transfer_enabled" type="checkbox" ${data.transfer_enabled ? "checked" : ""}>واریز بانکی با تأیید دستی فعال باشد</label><p class="small muted">نرخ دستی به‌صورت پایدار ذخیره می‌شود و فقط قیمت‌های دلاری را تغییر می‌دهد. اطلاعات محرمانه درگاه در تنظیمات سرور قرار می‌گیرد.</p><div class="form-error"></div><button class="btn">ذخیره تنظیمات</button></form>`;
+    content = `<form id="settings-form" class="card padded"><div class="form-grid">${field("name", "نام فروشگاه", data.name, "text", true)}${field("tagline", "معرفی کوتاه", data.tagline)}${field("phone", "تلفن پاسخ‌گویی", data.phone, "tel")}${field("email", "ایمیل پاسخ‌گویی", data.email, "email")}${field("address", "آدرس دقیق فروشگاه", data.address, "textarea", false, "wide")}${field("hours", "ساعت کاری", data.hours)}${field("currency_rate", "نرخ هر دلار (تومان)", data.currency_rate, "number", true)}${field("cod_reservation_hours", "مهلت رزرو پرداخت در محل (۱ تا ۱۶۸ ساعت)", data.cod_reservation_hours ?? 24, "number", true)}${shippingSettings(data)}${field("installation_free_from", "نصب رایگان از مبلغ (تومان)", data.installation_free_from, "number", true)}${field("latitude", "عرض جغرافیایی", data.latitude ?? "", "number")}${field("longitude", "طول جغرافیایی", data.longitude ?? "", "number")}${field("about", "درباره فروشگاه", data.about, "textarea", false, "wide")}${field("transfer_instructions", "راهنمای واریز بانکی برای خریدار", data.transfer_instructions || "", "textarea", false, "wide")}</div><label class="check"><input name="checkout_paused" type="checkbox" ${data.checkout_paused ? "checked" : ""}>توقف موقت ثبت سفارش جدید</label><p class="small muted">مشاهده فروشگاه، پیگیری و پرداخت سفارش‌های قبلی همچنان امکان‌پذیر است.</p><label class="check"><input name="cod_enabled" type="checkbox" ${data.cod_enabled ? "checked" : ""}>پرداخت در محل فعال باشد</label><label class="check"><input name="transfer_enabled" type="checkbox" ${data.transfer_enabled ? "checked" : ""}>واریز بانکی با تأیید دستی فعال باشد</label><p class="small muted">نرخ دستی به‌صورت پایدار ذخیره می‌شود و فقط قیمت‌های دلاری را تغییر می‌دهد. اطلاعات محرمانه درگاه در تنظیمات سرور قرار می‌گیرد.</p><div class="form-error"></div><button class="btn">ذخیره تنظیمات</button></form>${contentSettings(data)}`;
   } else {
     const query = new URLSearchParams(params);
     query.delete("section");
@@ -970,6 +974,11 @@ async function submitCheckout(command, retry = false) {
     completeCheckout();
     return navigate("/order/" + encodeURIComponent(o.id));
   } catch (e) {
+    if ((e.network || e.status >= 500) && location.pathname === "/cart") {
+      // Reconcile using the original command key before offering an explicit retry.
+      if (!retry) return route();
+      throw new Error("نتیجه ثبت سفارش هنوز مشخص نیست. پس از اتصال، همین درخواست را دوباره بررسی کنید.");
+    }
     if (e.requestId && [400, 404, 409, 422].includes(e.status)) {
       sessionStorage.removeItem("amir_pending_order");
       if (retry || e.status === 409) {
@@ -1012,6 +1021,28 @@ async function formTask(form, task) {
     }
   }
 }
+// Only poll while an administrator is viewing the workspace. Never interrupt an edit.
+let orderCount, checkingOrders = false;
+async function checkOrders() {
+  const slot = $("#order-alert");
+  if (!slot || checkingOrders || document.hidden || !navigator.onLine) return;
+  checkingOrders = true;
+  try {
+    const { count } = await api("admin/order-count");
+    if (!slot.isConnected) return;
+    if (orderCount === undefined) orderCount = count;
+    if (count > orderCount) {
+      slot.innerHTML = `<a class="notice" href="/admin?section=orders">${num(count - orderCount)} سفارش جدید · مشاهده سفارش‌ها</a>`;
+    }
+  } catch (e) {
+    if (e.status === 401) slot.textContent = "نشست تمام شده است. دوباره وارد شوید.";
+  } finally {
+    checkingOrders = false;
+  }
+}
+setInterval(checkOrders, 60000);
+document.addEventListener("visibilitychange", checkOrders);
+
 async function route() {
   const current = ++seq;
   document.documentElement.classList.add("is-navigating");
@@ -1043,6 +1074,8 @@ async function route() {
     else if (path === "/blog") content = await blogPage();
     else if (parts[0] === "article") content = await blogPage(parts[1]);
     else if (path === "/admin") content = await adminPage();
+    else if (parts.length === 1 && Object.hasOwn(guides, parts[0]))
+      content = guidePage(parts[0], await api("guides/" + parts[0]), boot.store);
     else if (path === "/about")
       content = `${head("درباره فروشگاه")}<article class="card padded prose"><span class="eyebrow">${esc(boot.store.name)}</span><h2 class="mt">انتخاب دقیق، تجربه شنیداری بهتر</h2><p>${esc(boot.store.about)}</p><a class="btn" href="/contact">ارتباط با فروشگاه</a></article>`;
     else
@@ -1053,17 +1086,30 @@ async function route() {
         "صفحه اصلی",
       );
   } catch (e) {
-    content = `<div class="notice error mt">${esc(e.message)}</div>${empty("این بخش فعلاً در دسترس نیست", "اگر اتصال شما برقرار است، کمی بعد دوباره تلاش کنید.", "/", "بازگشت به فروشگاه")}`;
+    content = `<div class="notice error mt">${esc(e.message)} <button class="btn secondary small" data-action="refresh-page">تلاش دوباره</button></div>${empty("این بخش فعلاً در دسترس نیست", "اگر اتصال شما برقرار است، کمی بعد دوباره تلاش کنید.", "/", "بازگشت به فروشگاه")}`;
   }
   if (current !== seq) return;
   const managing = path === "/admin" && ["admin", "manager"].includes(boot.user?.role);
   $("#app").innerHTML =
-    (managing ? adminHeader(boot.store) : header()) +
+    (managing ? adminHeader(boot.store) + '<div class="container" id="order-alert" role="status"></div>' : header()) +
     (boot.store.checkout_paused && !["admin", "cart"].includes(parts[0])
       ? '<div class="container notice" role="status">ثبت سفارش جدید موقتاً متوقف است. سفارش‌های قبلی قابل پیگیری هستند.</div>'
       : "") +
     `<main id="main" tabindex="-1" class="container">${content}</main>` +
     (managing ? adminTabs(adminKind) : footer());
+  if (managing) {
+    if (adminKind === "orders" && !location.search.includes("status=")) orderCount = undefined;
+    checkOrders();
+  } else orderCount = undefined;
+  const delivery = $("#checkout-form");
+  if (delivery) {
+    for (const [name, hint] of Object.entries({ customer_name: "name", mobile: "tel", province: "address-level1", city: "address-level2", address: "street-address", postal_code: "postal-code" })) {
+      const input = delivery.elements.namedItem(name);
+      if (input) input.autocomplete = hint;
+    }
+    delivery.elements.postal_code.inputMode = "numeric";
+    delivery.elements.postal_code.dir = "ltr";
+  }
   const activeSection = $(".workspace .admin-nav a.active");
   if (activeSection && activeSection.offsetParent) {
     const menu = activeSection.parentElement;
@@ -1081,10 +1127,15 @@ async function route() {
   }
   document.documentElement.classList.remove("is-navigating");
   $("#app").removeAttribute("aria-busy");
-  document.title =
-    ($("h1")?.innerText.replace(/\s+/g, " ") || "فروشگاه") +
-    " | " +
-    boot.store.name;
+  if (current > 1) {
+    $$('head [rel="canonical"], head [property^="og:"], head script[type="application/ld+json"], head meta[name="robots"]').forEach(el => el.remove());
+    const privatePage = ["admin", "profile", "cart", "order", "invoice", "login", "register", "setup"].includes(parts[0]);
+    if (privatePage) document.head.insertAdjacentHTML("beforeend", '<meta name="robots" content="noindex,nofollow">');
+    $('head meta[name="description"]').content = (!privatePage && $("main p")?.textContent.slice(0, 165)) || boot.store.tagline || boot.store.name;
+  }
+  if (current > 1 || !$('head [rel="canonical"]')) {
+    document.title = ($("h1")?.innerText.replace(/\s+/g, " ") || "فروشگاه") + " | " + boot.store.name;
+  }
   if (path.startsWith("/invoice/")) document.title = "صورت‌حساب سفارش | امیر سیستم";
   saveCart();
 }
@@ -1274,6 +1325,14 @@ document.addEventListener("click", async (e) => {
     else if (b.dataset.action === "close-dialog") $("#dialog").close();
     else if (b.dataset.action === "filters")
       $(".filter-disclosure").open = !$(".filter-disclosure").open;
+    else if (b.dataset.action === "sales-xlsx") {
+      const params = new URLSearchParams(location.search);
+      const query = new URLSearchParams();
+      for (const key of ["from", "to"]) if (params.get(key)) query.set(key, params.get(key));
+      const period = $("#finance-filter").elements.period.value;
+      const { downloadSales } = await import("./reports.js");
+      downloadSales(await api("admin/finance?" + query), period);
+    }
     else if (b.dataset.action === "finance-csv") {
       const report = await api("admin/finance?" + new URLSearchParams({ from: b.dataset.from, to: b.dataset.to }));
       const rows = report.items.map(({ method, received, refunded, net, payment_count, refund_count }) =>
@@ -1287,7 +1346,7 @@ document.addEventListener("click", async (e) => {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
     else if (b.dataset.action === "print") window.print();
-    else if (b.dataset.action === "refresh-health") await route();
+    else if (b.dataset.action === "refresh-page") await route();
     else if (b.dataset.action === "close-editor")
       $("#admin-editor").replaceChildren();
     else if (b.dataset.action === "logout") {
@@ -1330,7 +1389,7 @@ document.addEventListener("submit", (e) => {
     const data = formData(form);
     switch (form.dataset.itemReturn ? "item-return-form" : form.matches("[data-payment-review]") ? "resolve-payment-form" : form.id) {
       case "finance-filter":
-        return navigate("/admin?" + new URLSearchParams({ section: "finance", from: data.from, to: data.to }));
+        return navigate("/admin?" + new URLSearchParams({ section: "finance", from: data.from, to: data.to, period: data.period }));
       case "site-search":
         return navigate("/category?q=" + encodeURIComponent(data.q));
       case "filter-form": {
@@ -1600,6 +1659,13 @@ document.addEventListener("submit", (e) => {
         await api("admin/orders/" + form.dataset.id + "/record-payment", { method: "POST", body: data });
         toast("دریافت تأییدشده ثبت شد.");
         return refreshAdminOrder(form.dataset.id);
+      case "content-form": {
+        const saved = await api("admin/settings", { method: "PUT", body: data });
+        boot = await api("bootstrap");
+        if (form.isConnected) form.outerHTML = contentSettings(saved);
+        toast("متن‌های فروشگاه منتشر شدند.");
+        return;
+      }
       case "settings-form":
         for (const input of $$("input[type=checkbox]", form))
           data[input.name] = input.checked;

@@ -28,6 +28,9 @@ final class API
         $parts = explode("/", $route);
         $rotate = $ctx["rotate"] ?? fn($id) => [];
         $ip = $ctx["ip"] ?? "local";
+        if ($method === "GET" && $parts[0] === "guides" && count($parts) === 2) {
+            return Guides::page($parts[1], $s->setting("store"));
+        }
         if ($method === "GET" && $route === "home") {
             return [
                 "products" => $s->products(["limit" => 8]),
@@ -48,7 +51,7 @@ final class API
                 ...($q["home"] ?? "") === "1"
                     ? ["home" => $this->handle("GET", "home", [], [], $session)]
                     : [],
-                "store" => array_diff_key($store, ["transfer_instructions" => true]),
+                "store" => Guides::publicStore($store),
                 "categories" => $db->all(
                     "SELECT id,title,slug FROM categories ORDER BY title",
                 ),
@@ -471,6 +474,9 @@ final class API
             $s->admin($session);
             $kind = $parts[1] ?? "";
             $key = $parts[2] ?? null;
+            if ($method === "GET" && $route === "admin/order-count") {
+                return ["count" => (int) $db->get("SELECT COUNT(*) n FROM orders")["n"]];
+            }
             if ($method === "GET" && $route === "admin/overview") {
                 return $this->admin->overview($session);
             }

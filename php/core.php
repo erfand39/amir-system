@@ -11,4 +11,5 @@ require_once __DIR__ . "/Sms/Gateway.php";
 require_once __DIR__ . "/Sms/Service.php";
 require_once __DIR__ . "/Sms/Codes.php";
 require_once __DIR__ . "/Shop/CheckoutPolicy.php";
+require_once __DIR__ . "/Storefront/Guides.php";
 require_once __DIR__ . "/Shop/Shop.php";

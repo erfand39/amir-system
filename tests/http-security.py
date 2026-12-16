@@ -41,7 +41,23 @@ with tempfile.TemporaryDirectory(prefix='amir-security-') as tmp:
   product=json.loads(req('/api/products?limit=1')[0])['data']['items'][0]
   url='/product/'+urllib.parse.quote(product['slug'])
   assert req(url)[0]==req(url+'/')[0]
-  req('/product/no-such-product-qa/',status=404)
+  missing,_=req('/product/no-such-product-qa/',status=404)
+  import re
+  for fallback in [missing,req('/offline.html')[0]]:
+   css=re.search(rb'href="(/assets/style[^"]+)"',fallback).group(1).decode()
+   assert req(css)[1].get('Content-Type','').startswith('text/css')
+  markup=req(url)[0].decode()
+  node=json.loads(re.search(r'<script type="application/ld\+json">(.+?)</script>',markup).group(1))
+  assert node['@type']=='Product' and node['offers']['price']==product['price_toman']*10
+  sitemap=req('/sitemap.xml')[0].decode()
+  assert '/category/' in sitemap and origin+'/sitemap.xml' in req('/robots.txt')[0].decode()
+  for guide in ['terms','privacy','delivery','returns','faq']:
+   path='/'+guide
+   assert origin+path in sitemap and ('rel="canonical" href="'+origin+path+'"') in req(path)[0].decode()
+   assert json.loads(req('/api/guides'+path)[0])['data']['intro']
+  assert b'noindex' in req('/admin')[0]
+  req('/article/not-a-real-page',status=404)
+  req('/category/not-a-real-page',status=404)
   page,h=req('/');assert 'frame-ancestors' in h.get('Content-Security-Policy','');count+=1
   # Failed setup attempts count toward the same durable quota.
   for i in range(5):req('/api/setup','POST',{'setup_token':'wrong'}, {'X-CSRF-Token':csrf},403)

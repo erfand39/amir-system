@@ -122,28 +122,41 @@ trait Reports
         }
         need($days["from"] <= $days["to"] && $days["from"]->diff($days["to"])->days <= 365,
             "بازهٔ گزارش باید حداکثر ۳۶۶ روز باشد.");
-        $rows = $this->db->all(
-            "SELECT CASE WHEN p.method='refund' THEN o.payment_method ELSE p.method END AS method,
-                SUM(CASE WHEN p.status='paid' THEN p.amount ELSE 0 END) AS received,
-                SUM(CASE WHEN p.status='refunded' THEN p.amount ELSE 0 END) AS refunded,
-                SUM(CASE WHEN p.status='paid' THEN 1 ELSE 0 END) AS payment_count,
-                SUM(CASE WHEN p.status='refunded' THEN 1 ELSE 0 END) AS refund_count
-             FROM payments p JOIN orders o ON o.id=p.order_id
-             WHERE p.status IN ('paid','refunded') AND p.updated_at>=? AND p.updated_at<?
-             GROUP BY CASE WHEN p.method='refund' THEN o.payment_method ELSE p.method END ORDER BY method",
-            [
-                $days["from"]->setTimezone($utc)->format("Y-m-d H:i:s"),
-                $days["to"]->modify("+1 day")->setTimezone($utc)->format("Y-m-d H:i:s"),
-            ],
-        );
-        foreach ($rows as &$row) {
-            foreach (["received", "refunded", "payment_count", "refund_count"] as $field) {
-                $row[$field] = (int) $row[$field];
-            }
-            $row["net"] = $row["received"] - $row["refunded"];
+        // Bucket the same payments by method and Tehran day in one pass.
+        $empty = ["received" => 0, "refunded" => 0, "payment_count" => 0, "refund_count" => 0, "net" => 0];
+        $daily = $methods = [];
+        for ($date = $days["from"]; $date <= $days["to"]; $date = $date->modify("+1 day")) {
+            $key = $date->format("Y-m-d");
+            $daily[$key] = ["day" => $key] + $empty;
         }
-        return ["from" => $days["from"]->format("Y-m-d"), "to" => $days["to"]->format("Y-m-d"), "items" => $rows];
+        $stmt = $this->db->pdo->prepare(
+            "SELECT CASE WHEN p.method='refund' THEN o.payment_method ELSE p.method END AS method,
+                    p.status,p.amount,p.updated_at FROM payments p JOIN orders o ON o.id=p.order_id
+             WHERE p.status IN ('paid','refunded') AND p.updated_at>=? AND p.updated_at<?"
+        );
+        $stmt->execute([
+            $days["from"]->setTimezone($utc)->format("Y-m-d H:i:s"),
+            $days["to"]->modify("+1 day")->setTimezone($utc)->format("Y-m-d H:i:s"),
+        ]);
+        $add = static function (array &$bucket, bool $paid, int $amount): void {
+            $bucket[$paid ? "payment_count" : "refund_count"]++;
+            $bucket[$paid ? "received" : "refunded"] += $amount;
+            $bucket["net"] += $paid ? $amount : -$amount;
+        };
+        while ($row = $stmt->fetch()) {
+            $date = (new DateTimeImmutable($row["updated_at"], $utc))->setTimezone($zone)->format("Y-m-d");
+            $method = $row["method"];
+            $methods[$method] ??= ["method" => $method] + $empty;
+            $add($daily[$date], $row["status"] === "paid", (int) $row["amount"]);
+            $add($methods[$method], $row["status"] === "paid", (int) $row["amount"]);
+        }
+        ksort($methods);
+        return [
+            "from" => array_key_first($daily), "to" => array_key_last($daily),
+            "items" => array_values($methods), "daily" => array_values($daily),
+        ];
     }
+
     private function operationalList(string $kind, array $q): array
     {
         $page = integer_value($q["page"] ?? 1, 1, 1000000);

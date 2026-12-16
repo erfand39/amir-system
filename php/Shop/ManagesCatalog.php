@@ -119,7 +119,9 @@ trait ManagesCatalog
         }
         // Normalize Persian text once per filter, independent of the database collation.
         $norm = fn($s) => strtolower(str_replace(["ي", "ك"], ["ی", "ک"], en($s)));
-        $search = $norm(txt($q["q"] ?? "", 0, 180));
+        $fold = static fn($s) => preg_replace('/[\s\p{Pd}\x{200C}\x{200D}\x{0640}\p{Mn}]+/u', '', $norm($s));
+        $terms = preg_split('/\s+/u', txt($q["q"] ?? "", 0, 180), -1, PREG_SPLIT_NO_EMPTY);
+        $terms = array_filter(array_map($fold, $terms), fn($term) => $term !== "");
         $specs = [];
         foreach (["size" => "سایز", "ohm" => "امپدانس"] as $key => $label) {
             if (!empty($q[$key])) {
@@ -136,11 +138,14 @@ trait ManagesCatalog
 
         $rows = [];
         foreach ($this->catalogRows($q, $admin) as $row) {
-            if ($search !== "") {
+            if ($terms) {
                 $text = implode(" ", [$row["title"], $row["description"], $row["brand_name"],
                     $row["sku"] ?? "", $row["shelf"] ?? ""]);
-                if (!str_contains($norm($text), $search)) {
-                    continue;
+                $index = $fold($text . " " . $row["category_name"]);
+                foreach ($terms as $term) {
+                    if (!str_contains($index, $term)) {
+                        continue 2;
+                    }
                 }
             }
             $p = $this->publicProduct($row);

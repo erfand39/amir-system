@@ -9,7 +9,7 @@ trait StoreSettings
         return $this->db->tx(function () use ($d, $actor) {
             $row = $this->db->lock("SELECT value FROM settings WHERE id=?", ["store"]);
             $old = decode_json($row["value"]);
-            $out = $old;
+            $out = Guides::update($old, $d);
             foreach (
                 ["name", "tagline", "phone", "email", "address", "hours", "about"]
                 as $k

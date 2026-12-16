@@ -95,3 +95,10 @@ export function maintenanceInfo(data) {
   </p>` : "";
   return `${report}<p class="small muted">آزادسازی رزروها ${mode} · آخرین اجرای موفق اسکریپت نگهداری: ${esc(last)}</p>`;
 }
+
+export function recentErrors(errors) {
+  if (!errors?.length) return "";
+  return `<details class="notice mt"><summary>خطاهای اخیر سرویس · ${num(errors.length)}</summary>
+    <p>شناسه را در گزارش سرور جست‌وجو کنید. حداکثر ۱۰ مورد آخر نمایش داده می‌شود.</p>
+    ${errors.map(row => `<p>${esc(stamp(row.at, true))} · <bdi>${esc(row.request)}</bdi></p>`).join("")}</details>`;
+}

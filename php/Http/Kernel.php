@@ -61,6 +61,12 @@ function run_http(): void
                 "/blog",
                 "/warranty",
             ];
+            foreach (array_keys(Guides::TITLES) as $slug) {
+                $paths[] = "/" . $slug;
+            }
+            foreach ($db->all("SELECT slug FROM categories ORDER BY slug") as $cat) {
+                $paths[] = "/category/" . rawurlencode($cat["slug"]);
+            }
             foreach (
                 $db->all("SELECT slug FROM products WHERE active=1")
                 as $p
@@ -109,7 +115,11 @@ function run_http(): void
                 "مسیر درخواست پیدا نشد.",
                 404,
             );
-            $session = $shop->session($_COOKIE["as_session"] ?? "");
+            $poll = $path === "/api/admin/order-count";
+            $session = $shop->session($_COOKIE["as_session"] ?? "", !$poll);
+            if ($poll) {
+                need($session, "برای ادامه دوباره وارد شوید.", 401);
+            }
             $setCookie = function (string $token) use ($cfg) {
                 setcookie("as_session", $token, [
                     "expires" => time() + $cfg["session_hours"] * 3600,
@@ -253,7 +263,14 @@ function run_http(): void
         if ($status === 429) { header("Retry-After: 60"); }
         header("Content-Type: application/json; charset=utf-8");
         if ($status === 500) {
-            error_log("[" . $requestId . "] " . $e);
+            error_log("[" . $requestId . "] " . get_class($e) . " in " . basename($e->getFile()) . " line " . $e->getLine());
+            if (isset($shop)) {
+                try {
+                    $shop->recordServerError($requestId);
+                } catch (Throwable) {
+                    // The original error may be a database outage.
+                }
+            }
         }
         echo encode_json([
             "status" => "error",

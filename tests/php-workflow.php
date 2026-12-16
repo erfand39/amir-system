@@ -195,6 +195,8 @@ $metadata = $call("PUT", "admin/products/" . $pid, [
 $low = $call("GET", "admin/products", [], $manager, ["q" => "SHOP-001", "stock" => "low"]);
 check($metadata["sku"] === "SHOP-001" && $low["items"][0]["id"] === $pid &&
     !isset($shop->product($pid)["shelf"]), "Inventory metadata is searchable and stays private");
+$normalized = $call("GET", "admin/products", [], $manager, ["q" => "Shelf sh‌op۰۰۱"]);
+check(in_array($pid, array_column($normalized["items"], "id"), true), "Mixed digits, joiners and reordered search words");
 $shop->cancelByCustomer($cancel["id"], $buyer);
 $shop->cancelByCustomer($cancel["id"], $buyer);
 check($available() === $base, "Customer cancellation releases only once");
@@ -251,6 +253,25 @@ check($provider->recheck($unknown["id"], $owner, true)["paid"], "Recovered payme
 $shop->refund($unknown["id"], ["reference" => "RECOVERED-REFUND-002", "confirmed" => true], $owner);
 $finance = $call("GET", "admin/finance", [], $owner);
 $byMethod = array_column($finance["items"], null, "method");
+check(count($finance["daily"]) === 30, "Finance includes empty days in Tehran time");
+foreach (["payment_count", "refund_count", "received", "refunded", "net"] as $field) {
+    check(array_sum(array_column($finance["daily"], $field)) === array_sum(array_column($finance["items"], $field)),
+        "Daily amounts reconcile by method for " . $field);
+}
+check($call("GET", "admin/order-count", [], $manager)["count"] === $call("GET", "admin/overview", [], $manager)["orders"], "Order alerts match overview");
+check(rejects(403, fn() => $call("GET", "admin/order-count", [], $buyer)), "Order alerts limited to staff");
+$call("PUT", "admin/settings", ["guide_returns" => "Fixture returns", "banner_home" => "Fixture banner"], $owner);
+$store = $call("GET", "bootstrap", [], $buyer)["store"];
+check(!isset($store["guide_returns"]) && $store["banner_home"] === "Fixture banner", "Only small banners on bootstrap");
+check($call("GET", "guides/returns", [], $buyer)["body"] === "Fixture returns", "Customer sees published guide");
+check(rejects(404, fn() => $call("GET", "guides/missing", [], $buyer)), "Missing guide not served");
+check(rejects(400, fn() => $call("PUT", "admin/settings", ["banner_home" => str_repeat("a", 161)], $owner)), "Reject excessively long announcements");
+check(rejects(403, fn() => $call("PUT", "admin/settings", ["guide_returns" => "New"], $manager)), "Publishing limited to owner");
+for ($i = 0; $i < 12; $i++) {
+    $shop->recordServerError("fixture-" . $i);
+}
+$errors = $call("GET", "admin/health", [], $owner)["recent_errors"];
+check(count($errors) === 10 && $errors[0]["request"] === "fixture-11", "Recent API issue list bounded and latest first");
 check($byMethod["online"]["received"] === $online["total_amount"] + $unknown["total_amount"] &&
     $byMethod["online"]["refunded"] === $unknown["total_amount"] &&
     $byMethod["online"]["net"] === $online["total_amount"], "Finance report reconciles receipts and refunds by original method");

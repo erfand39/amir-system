@@ -29,7 +29,7 @@ trait ManagesAccounts
             }
         });
     }
-    public function session($token)
+    public function session($token, bool $touch = true)
     {
         if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/', $token)) {
             return null;
@@ -55,10 +55,9 @@ trait ManagesAccounts
         if ($s["user_id"] && !$u) {
             return null;
         }
-        $this->db->run("UPDATE sessions SET last_seen=? WHERE id=?", [
-            dt(),
-            $s["id"],
-        ]);
+        if ($touch) {
+            $this->db->run("UPDATE sessions SET last_seen=? WHERE id=?", [dt(), $s["id"]]);
+        }
         $s["user"] = public_user($u);
         return $s;
     }

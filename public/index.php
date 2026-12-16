@@ -37,6 +37,7 @@ $routes = [
     "/blog",
     "/warranty",
     "/setup",
+    ...array_map(fn($key) => "/" . $key, array_keys(Guides::TITLES)),
 ];
 $known =
     in_array(rtrim($path, "/") ?: "/", $routes, true) ||
@@ -47,47 +48,23 @@ if (!$known) {
 header("Content-Type: text/html; charset=utf-8");
 header("Cache-Control: no-cache");
 $html = file_get_contents(__DIR__ . ($known ? "/index.html" : "/404.html"));
-if (preg_match('#^/product/([^/]+)/?$#', $path, $match)) {
+if (preg_match('#^/(admin|profile|cart|order|invoice|setup|login|register)(/|$)#', $path)) {
+    $html = str_replace("</head>", '<meta name="robots" content="noindex,nofollow"></head>', $html);
+} elseif ($known) {
     try {
+        require_once dirname(__DIR__) . "/php/Storefront/Metadata.php";
         $shop = new Shop(new DB($pageConfig), $pageConfig);
         $shop->init();
-        $p = $shop->product(rawurldecode($match[1]));
-        $esc = fn($s) => htmlspecialchars(
-            $s,
-            ENT_QUOTES | ENT_SUBSTITUTE,
-            "UTF-8",
-        );
-        $title = $esc($p["title"] . " | امیر سیستم");
-        $description = $esc(
-            mb_substr($p["description"] ?: $p["title"], 0, 170),
-        );
-        $html = preg_replace_callback(
-            "#<title>.*?</title>#s",
-            fn() => "<title>" . $title . "</title>",
-            $html,
-        );
-        $html = preg_replace_callback(
-            '#<meta\s+name="description"\s+content="[^"]*"\s*/?>#',
-            fn() => '<meta name="description" content="' . $description . '">',
-            $html,
-        );
+        $html = Metadata::render($shop, rtrim($path, "/") ?: "/", $html);
     } catch (Throwable $e) {
         if ($e instanceof HttpError && $e->status === 404) {
             http_response_code(404);
             $html = file_get_contents(__DIR__ . "/404.html");
+        } else {
+            error_log("Metadata unavailable: " . get_class($e));
+            http_response_code(503);
+            header("Retry-After: 60");
         }
     }
-}
-if (
-    preg_match(
-        '#^/(admin|profile|cart|order|invoice|setup|login|register)(/|$)#',
-        $path,
-    )
-) {
-    $html = str_replace(
-        "</head>",
-        '<meta name="robots" content="noindex,nofollow"></head>',
-        $html,
-    );
 }
 echo $html;
