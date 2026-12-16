@@ -45,6 +45,21 @@ verify_health(
     $report["deployment_checks"][0]["status"] === ($db->driver === "mysql" ? "pass" : "warn"),
     "database driver is correctly reported",
 );
+$status = fn($id) => array_column(health_report($s)["deployment_checks"], "status", "id")[$id];
+$initial = $s->cfg;
+$s->cfg["maintenance_cron"] = true;
+verify_health($status("maintenance") === "warn", "missing cron run detected");
+$s->settingSave("maintenance_last_success", later(-1200));
+verify_health($status("maintenance") === "warn", "stale cron run detected");
+$s->settingSave("maintenance_last_success", dt());
+verify_health($status("maintenance") === "pass", "recent cron run detected");
+$s->cfg["merchant"] = "test-only";
+$s->cfg["sandbox"] = true;
+$s->cfg["origin"] = "https://shop.example";
+verify_health($status("gateway_mode") === "warn", "sandbox reported separately from an active checkout");
+$s->cfg["origin"] = "";
+verify_health($status("gateway_origin") === "warn" && !health_report($s)["online_payment_configured"], "incomplete online configuration detected");
+$s->cfg = $initial;
 $u = $s->register(
     [
         "name" => "مدیر تست سلامت",

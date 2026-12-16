@@ -36,6 +36,10 @@ function health_report(Shop $shop): array
             "SELECT id FROM users WHERE role='admin' AND active=1 LIMIT 1",
         );
         $cfg = $shop->cfg;
+        $lastRun = $shop->setting("maintenance_last_success", null);
+        $cronRecent = is_string($lastRun) && $lastRun >= later(-900) && $lastRun <= dt();
+        // Check configuration independently of an intentional pause in new sales.
+        $methods = CheckoutPolicy::methods(["checkout_paused" => false] + $store, $cfg);
         $deployment = [
             ["database", "دیتابیس سرویس روی MySQL", $db->driver === "mysql"],
             [
@@ -61,14 +65,26 @@ function health_report(Shop $shop): array
                 (bool) trim($store["phone"] ?? "") &&
                 (bool) trim($store["address"] ?? ""),
             ],
+            ["orders_open", "پذیرش سفارش جدید باز است", empty($store["checkout_paused"])],
+            ["checkout", "حداقل یک روش پرداخت فعال", in_array(true, $methods, true)],
+            ["unrestricted_payment", "امکان پرداخت بالاتر از سقف پرداخت در محل",
+                !$methods["cod"] || empty($store["cod_max_total"]) || $methods["online"] || $methods["transfer"]],
+            ["transfer", "راهنمای واریز برای روش بانکی فعال", !$store["transfer_enabled"] || $methods["transfer"]],
+            ["gateway_origin", "تنظیم نشانی بازگشت درگاه", !$cfg["merchant"] || (bool) $cfg["origin"]],
+            ["gateway_mode", "درگاه فعال خارج از حالت آزمایشی", !$methods["online"] || !$cfg["sandbox"]],
+            ["gateway_curl", "دسترسی درگاه فعال به افزونه cURL", !$methods["online"] || extension_loaded("curl")],
+            ["maintenance", "اجرای موفق نگهداری در ۱۵ دقیقهٔ اخیر در صورت فعال بودن کرون",
+                !$cfg["maintenance_cron"] || $cronRecent],
         ];
         $integrity = !array_filter($checks, fn($c) => $c["status"] !== "pass");
         return [
+            "maintenance_last_success" => $lastRun,
+            "maintenance_cron" => $cfg["maintenance_cron"],
             "database" => $db->driver,
             "schema_version" => $shop->setting("schema_version"),
             "ledger_balanced" => $checks[0]["status"] === "pass",
             "integrity_ok" => $integrity,
-            "online_payment_configured" => (bool) $cfg["merchant"],
+            "online_payment_configured" => $methods["online"],
             "checks" => $checks,
             "deployment_checks" => array_map(
                 fn($c) => [

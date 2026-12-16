@@ -1,0 +1,90 @@
+import { esc, money, num, stamp } from "./format.js";
+import { field, select } from "./components.js";
+import { icon } from "./icons.js";
+
+export const paymentLabels = {
+  online: "درگاه آنلاین",
+  cod: "پرداخت در محل",
+  transfer: "واریز بانکی",
+};
+
+function available(q) {
+  return Object.keys(paymentLabels).filter(key => q.payment[key]);
+}
+
+function paymentNotice(q) {
+  if (q.checkout_paused) {
+    return '<div class="notice" role="status">ثبت سفارش جدید موقتاً متوقف است. سبد خریدتان را می‌توانید ویرایش کنید. <a class="text-link" href="/contact">تماس با فروشگاه</a></div>';
+  }
+  const limit = q.cod_max_total && q.total_amount > q.cod_max_total
+    ? `<p class="small muted">پرداخت در محل فقط برای سفارش‌های تا ${money(q.cod_max_total)} امکان‌پذیر است.</p>`
+    : "";
+  return limit + (available(q).length ? "" : `<div class="notice error" role="alert">برای این سبد روش پرداختی در دسترس نیست. <a class="text-link" href="/contact">تماس با فروشگاه</a></div>`);
+}
+
+export function paymentChoices(q, preferred) {
+  const methods = available(q);
+  const chosen = methods.includes(preferred) ? preferred : methods[0];
+  return `<fieldset class="payment-choices"><legend>روش پرداخت</legend>
+    <div class="payment-options">${methods.map(key => `<label class="payment-option">
+      <input type="radio" name="payment_method" value="${key}" required ${key === chosen ? "checked" : ""}>
+      ${paymentLabels[key]}</label>`).join("")}</div>
+    ${paymentNotice(q)}
+    </fieldset>
+    <p class="small muted">با ثبت سفارش، موجودی رزرو می‌شود و شماره پیگیری می‌گیرید.${methods.includes("online") ? " پرداخت آنلاین پس از تأیید درگاه نهایی می‌شود." : ""}</p>
+    <div class="form-error" role="alert"></div>
+    <div class="button-row checkout-actions">
+      <button class="btn" type="submit" ${methods.length ? "" : "disabled"}>ثبت سفارش · ${money(q.total_amount)} ${icon("arrow")}</button>
+      <a class="btn secondary" href="/cart">بازگشت به سبد</a>
+    </div>`;
+}
+
+export function summary(q, cartStep) {
+  const rows = cartStep ? [["بهای کالاها", money(q.subtotal)]] : [];
+  if (cartStep && q.coupon_amount) rows.push(["تخفیف کوپن", money(-q.coupon_amount)]);
+  if (cartStep) rows.push(["ارسال", q.shipping_amount ? money(q.shipping_amount) : "رایگان"]);
+  if (cartStep && q.service) rows.push([esc(q.service.title), q.service_amount ? money(q.service_amount) : "رایگان"]);
+  const remaining = q.shipping?.remaining;
+  const shippingHint = remaining > 0
+    ? `<p class="small muted">با ${money(remaining)} خرید بیشتر، ارسال رایگان می‌شود. ملاک، جمع بهای کالاها پیش از کسر کوپن است.</p>`
+    : "";
+  const proceed = cartStep && available(q).length
+    ? `<a class="btn block" href="/cart?step=delivery">ادامه و اطلاعات تحویل ${icon("arrow")}</a>`
+    : "";
+  return `<aside class="card summary"><h2>خلاصه سفارش</h2>${cartStep ? "" : deliveryReview(q)}
+    ${rows.map(([label, value]) => `<div class="summary-row"><span>${label}</span><b>${value}</b></div>`).join("")}
+    ${shippingHint}
+    <div class="summary-total"><span class="small">مبلغ نهایی</span>
+      <div class="price">${num(q.total_amount)}<small>تومان</small></div>
+    </div>${cartStep ? paymentNotice(q) : ""}${proceed}</aside>`;
+}
+
+function deliveryReview(q) {
+  return `<details class="checkout-review" open>
+    <summary>اقلام سفارش · ${num(q.items.reduce((n, item) => n + item.qty, 0))} عدد</summary>
+    ${q.items.map(item => `<div class="summary-row"><span>${esc(item.title)} × ${num(item.qty)}</span>
+      <b>${money(item.line_total)}</b></div>`).join("")}
+    ${q.coupon_amount ? `<div class="summary-row"><span>تخفیف</span><b>${money(-q.coupon_amount)}</b></div>` : ""}
+    ${q.service ? `<div class="summary-row"><span>${esc(q.service.title)}</span><b>${q.service_amount ? money(q.service_amount) : "رایگان"}</b></div>` : ""}
+    <div class="summary-row"><span>ارسال</span><b>${q.shipping_amount ? money(q.shipping_amount) : "رایگان"}</b></div>
+    <a class="text-link small" href="/cart">ویرایش سبد</a>
+  </details>`;
+}
+
+export function shippingSettings(data) {
+  return `${select("shipping_mode", "شیوه محاسبه ارسال", [
+    ["threshold", "ارسال رایگان از مبلغ مشخص"],
+    ["flat", "هزینه ثابت برای همه سفارش‌ها"],
+    ["free", "رایگان برای همه سفارش‌ها"],
+  ], data.shipping_mode ?? "threshold", true)}
+  ${field("shipping_fee", "تعرفه ثابت ارسال (تومان)", data.shipping_fee, "number", true)}
+  ${field("free_shipping_from", "حد خرید برای ارسال رایگان (تومان)", data.free_shipping_from, "number", true)}
+  ${field("cod_max_total", "سقف پرداخت در محل (تومان، صفر یعنی بدون سقف)", data.cod_max_total ?? 0, "number", true)}
+  <p class="small muted wide">در حالت مبلغ مشخص، جمع قیمت کالاها پیش از تخفیف کوپن و بدون خدمات نصب ملاک است. سقف پرداخت در محل روی مبلغ نهایی اعمال می‌شود. اگر روش دیگری فعال نباشد، سفارش بالاتر از سقف قابل ثبت نیست.</p>`;
+}
+
+export function maintenanceInfo(data) {
+  const mode = data.maintenance_cron ? "با زمان‌بندی سرور" : "هنگام درخواست‌های سایت";
+  const last = data.maintenance_last_success ? stamp(data.maintenance_last_success, true) : "هنوز ثبت نشده";
+  return `<p class="small muted">آزادسازی رزروها ${mode} · آخرین اجرای موفق اسکریپت نگهداری: ${esc(last)}</p>`;
+}

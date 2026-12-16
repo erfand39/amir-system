@@ -171,20 +171,13 @@ trait PlacesOrders
                     "روش پرداخت معتبر نیست.",
                 );
                 $settings = $this->setting("store");
+                need(empty($settings["checkout_paused"]), "ثبت سفارش جدید موقتاً متوقف است.", 409);
+                $q = $this->quote($d, true);
                 need(
-                    $method !== "online" || $this->cfg["merchant"],
-                    "پرداخت آنلاین هنوز فعال نشده است.",
+                    $q["payment"][$method],
+                    "روش پرداخت انتخابی برای این سفارش در دسترس نیست. روش دیگری انتخاب کنید.",
                     409,
                 );
-                need(
-                    $method !== "cod" || $settings["cod_enabled"],
-                    "پرداخت در محل فعال نیست.",
-                );
-                need(
-                    $method !== "transfer" || $settings["transfer_enabled"],
-                    "واریز بانکی فعال نیست.",
-                );
-                $q = $this->quote($d, true);
                 if ($method === "transfer") {
                     $q["transfer_instructions"] = $settings["transfer_instructions"] ?? "";
                 }

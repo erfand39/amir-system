@@ -60,11 +60,7 @@ final class API
                 "services" => $db->all(
                     "SELECT id,title,price_toman,meta_json FROM services WHERE active=1",
                 ),
-                "payment" => [
-                    "online" => (bool) $s->cfg["merchant"],
-                    "cod" => (bool) $store["cod_enabled"],
-                    "transfer" => (bool) $store["transfer_enabled"],
-                ],
+                "payment" => CheckoutPolicy::methods($store, $s->cfg),
                 "user" => $session["user"],
                 "checkout_scope" => hash(
                     "sha256",

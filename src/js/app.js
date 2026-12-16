@@ -1,3 +1,4 @@
+import { paymentLabels, paymentChoices, summary, shippingSettings, maintenanceInfo } from "./checkout.js";
 import { esc, num, money, stamp } from "./format.js";
 import { preferences, readList } from "./preferences.js";
 import { icon } from "./icons.js";
@@ -23,7 +24,6 @@ let cart = readList("amir_cart_v2").filter(
   wishlist = readList("amir_wishlist_v2"),
   boot,
   seq = 0,
-  quote = null,
   installPrompt;
 for (const key of ["ks_auth_token", "ks_user", "ks_registered_users"])
   preferences.removeItem(key);
@@ -108,7 +108,7 @@ const statuses = {
   active: "فعال",
   archived: "غیرفعال",
 };
-const paymentLabels = { online: "درگاه آنلاین", cod: "پرداخت در محل", transfer: "واریز بانکی" };
+
 const stockReasons = {
   initial: "موجودی اولیه", manual_in: "ورود کالا", manual_out: "خروج کالا",
   manual_adjust: "اصلاح شمارش", order_reserved: "رزرو سفارش",
@@ -274,21 +274,6 @@ async function productPage(key) {
       : '<a class="btn secondary mt" href="/login">ورود برای ثبت دیدگاه</a>'
   }</section>`;
 }
-function summary(q, button = true) {
-  return `<aside class="card summary"><h2>خلاصه سفارش</h2>${[
-    ["بهای کالاها", q.subtotal],
-    ["تخفیف کوپن", -q.coupon_amount],
-    ["هزینه ارسال", q.shipping_amount],
-    ["خدمات نصب", q.service_amount],
-  ]
-    .map(
-      ([k, v]) =>
-        `<div class="summary-row"><span>${k}</span><b>${money(v)}</b></div>`,
-    )
-    .join(
-      "",
-    )}<div class="summary-total"><span class="small">مبلغ نهایی</span><div class="price">${num(q.total_amount)}<small>تومان</small></div></div>${button ? '<a class="btn block" href="/cart?step=delivery">ادامه و اطلاعات تحویل ' + icon("arrow") + "</a>" : ""}<p class="small muted mt">تمام مبالغ به تومان است. هزینه ارسال و خدمات در مبلغ نهایی لحاظ شده است.</p></aside>`;
-}
 let coupon = "",
   serviceId = "",
   detailQty = 1,
@@ -317,6 +302,7 @@ async function cartPage() {
       "سبد شما منتظر انتخاب شماست",
       "از بین تجهیزات فروشگاه، قطعات مورد نیاز خود را انتخاب کنید.",
     );
+  let quote;
   try {
     quote = await api("cart/quote", {
       method: "POST",
@@ -325,26 +311,15 @@ async function cartPage() {
   } catch (e) {
     return `${head("بررسی سبد خرید")}<div class="notice error">${esc(e.message)}</div><div class="button-row">${coupon ? '<button class="btn secondary" data-action="remove-coupon">حذف کد تخفیف</button>' : ""}${serviceId ? '<button class="btn secondary" data-action="remove-service">حذف خدمات نصب</button>' : ""}</div><div class="card padded">${cart.map((c, i) => `<div class="row mt"><span>قلم ${num(i + 1)} — تعداد ${num(c.qty)}</span><button class="btn secondary small" data-cart-qty="${i}" data-delta="-1">کاهش تعداد</button><button class="btn secondary small" data-remove="${i}">حذف از سبد</button></div>`).join("")}</div>`;
   }
+  quote.payment ??= boot.payment;
   const delivery =
-    new URLSearchParams(location.search).get("step") === "delivery";
+    !quote.checkout_paused && new URLSearchParams(location.search).get("step") === "delivery";
   deliveryAddresses =
     delivery && boot.user ? (await api("auth/profile")).addresses : [];
-  return `${head("سبد خرید و تکمیل سفارش")}<div class="steps"><span class="${!delivery ? "active" : ""}">۱. بررسی سبد</span><span class="${delivery ? "active" : ""}">۲. اطلاعات تحویل</span><span>۳. ثبت و پرداخت</span></div><div class="cart-layout"><section>${
+  return `${head("سبد خرید و تکمیل سفارش")}<div class="steps"><span class="${!delivery ? "active" : ""}">۱. بررسی سبد</span><span class="${delivery ? "active" : ""}">۲. اطلاعات تحویل</span><span>۳. ثبت و پرداخت</span></div><div class="cart-layout${delivery ? " delivery-layout" : ""}"><section>${
     !delivery
       ? `${quote.items.map((p, i) => `<article class="card cart-line"><img src="${esc(p.image || "/images/placeholder.svg")}" alt="${esc(p.title)}"><div><h3>${esc(p.title)}</h3><span class="small muted">${money(p.unit_price)} برای هر واحد</span></div><div class="stepper"><button data-cart-qty="${cart.findIndex((c) => c.id === p.id && (c.kind || "product") === p.kind)}" data-delta="-1" aria-label="کاهش تعداد">−</button><span>${num(p.qty)}</span><button data-cart-qty="${cart.findIndex((c) => c.id === p.id && (c.kind || "product") === p.kind)}" data-delta="1" aria-label="افزایش تعداد">+</button></div><div class="price line-price">${num(p.line_total)}<small>تومان</small></div><button class="icon-btn remove" data-remove="${cart.findIndex((c) => c.id === p.id && (c.kind || "product") === p.kind)}" aria-label="حذف ${esc(p.title)}">${icon("trash")}</button></article>`).join("")}<form id="coupon-form" class="card padded"><label class="small" for="coupon">کد تخفیف دارید؟</label><div class="coupon mt"><input id="coupon" name="coupon" value="${esc(coupon)}" placeholder="کد تخفیف" dir="ltr"><button class="btn secondary">بررسی کد</button></div>${quote.coupon_code ? `<p class="small stock-note mt">کد ${esc(quote.coupon_code)} معتبر است؛ تخفیف در مبلغ نهایی لحاظ شده است.</p>` : ""}<div class="form-error" role="alert"></div></form><form id="service-form" class="card padded mt">${select("service_id", "خدمات نصب", [["", "بدون خدمات نصب"], ...boot.services.map((s) => [s.id, `${s.title} — ${money(s.price_toman)}`])], serviceId)}<button class="btn secondary small">محاسبه خدمات</button><p class="small muted mt">درخواست نصب پس از ثبت، نیازمند هماهنگی زمان با فروشگاه است.</p></form>`
-      : `<form id="checkout-form" class="card padded"><h2>اطلاعات تحویل</h2>${deliveryAddresses.length ? select("saved_address", "انتخاب از آدرس‌های شما", [["", "آدرس جدید"], ...deliveryAddresses.map((a) => [a.id, a.name + " — " + a.city + "، " + a.address])]) : ""}<div class="form-grid">${field("customer_name", "نام و نام خانوادگی تحویل‌گیرنده", deliveryDraft.customer_name ?? boot.user?.name ?? "", "text", true)}${field("mobile", "شماره همراه", deliveryDraft.mobile ?? boot.user?.phone ?? "", "tel", true)}${field("province", "استان", deliveryDraft.province ?? "", "text", true)}${field("city", "شهر", deliveryDraft.city ?? "", "text", true)}${field("address", "آدرس کامل", deliveryDraft.address ?? "", "textarea", true, "wide")}${field("postal_code", "کد پستی ۱۰ رقمی", deliveryDraft.postal_code ?? "", "text", true)}</div>${!boot.user ? '<p class="small muted">برای دسترسی به سفارش از دستگاه‌های دیگر، وارد حساب شوید یا پس از خرید در همین مرورگر حساب بسازید.</p>' : ""}<h3>روش پرداخت</h3><div class="payment-options">${[
-          ["online", "درگاه آنلاین", boot.payment.online],
-          ["cod", "پرداخت در محل", boot.payment.cod],
-          ["transfer", "واریز بانکی", boot.payment.transfer],
-        ]
-          .filter((x) => x[2])
-          .map(
-            ([v, t], i, enabled) =>
-              `<label class="payment-option"><input type="radio" name="payment_method" value="${v}" ${(enabled.some(([method]) => method === deliveryDraft.payment_method) ? deliveryDraft.payment_method === v : i === 0) ? "checked" : ""}>${t}</label>`,
-          )
-          .join(
-            "",
-          )}</div>${!Object.values(boot.payment).some(Boolean) ? '<div class="notice error">هیچ روش پرداختی توسط فروشگاه فعال نشده است.</div>' : ""}<div class="notice">با ثبت سفارش، موجودی رزرو و شماره پیگیری ایجاد می‌شود. پرداخت آنلاین فقط پس از تأیید درگاه نهایی خواهد شد.</div><div class="form-error" role="alert"></div><div class="button-row checkout-actions"><button class="btn" ${!Object.values(boot.payment).some(Boolean) ? "disabled" : ""}>${money(quote.total_amount)} · ثبت سفارش ${icon("arrow")}</button><a class="btn secondary" href="/cart">بازگشت به سبد</a></div></form>`
+      : `<form id="checkout-form" data-total="${quote.total_amount}" class="card padded"><h2>اطلاعات تحویل</h2>${deliveryAddresses.length ? select("saved_address", "انتخاب از آدرس‌های شما", [["", "آدرس جدید"], ...deliveryAddresses.map((a) => [a.id, a.name + " — " + a.city + "، " + a.address])]) : ""}<div class="form-grid">${field("customer_name", "نام و نام خانوادگی تحویل‌گیرنده", deliveryDraft.customer_name ?? boot.user?.name ?? "", "text", true)}${field("mobile", "شماره همراه", deliveryDraft.mobile ?? boot.user?.phone ?? "", "tel", true)}${field("province", "استان", deliveryDraft.province ?? "", "text", true)}${field("city", "شهر", deliveryDraft.city ?? "", "text", true)}${field("address", "آدرس کامل", deliveryDraft.address ?? "", "textarea", true, "wide")}${field("postal_code", "کد پستی ۱۰ رقمی", deliveryDraft.postal_code ?? "", "text", true)}</div>${!boot.user ? '<p class="small muted">برای پیگیری از دستگاه دیگر، <a href="/login" class="text-link">وارد حساب شوید</a> یا بعد از خرید در همین مرورگر حساب بسازید. در خرید مهمان، شماره پیگیری را نگه دارید.</p>' : ""}${paymentChoices(quote, deliveryDraft.payment_method)}</form>`
   }</section>${summary(quote, !delivery)}</div>`;
 }
 async function authPage(register = false, setup = false) {
@@ -590,7 +565,7 @@ async function adminPage() {
       warn: "نیازمند تنظیم",
       fail: "نیازمند رسیدگی",
     };
-    content = `<section class="card padded"><h2>سلامت داده و تنظیمات استقرار</h2><p class="muted mt">موتور دیتابیس: ${esc(data.database)} — نسخهٔ ساختار: ${num(data.schema_version)}</p><div class="notice ${data.integrity_ok ? "" : "error"}">${data.integrity_ok ? "در بررسی‌های انجام‌شده ناسازگاری داده پیدا نشد." : "ناسازگاری داده پیدا شد؛ پیش از اصلاح، پشتیبان بگیرید و علت را بررسی کنید."}</div><div class="table-scroll"><table class="data"><thead><tr><th>بررسی</th><th>نتیجه</th><th>تعداد مغایرت</th></tr></thead><tbody>${rows.map((c) => `<tr><td class="wrap">${esc(c.label)}</td><td><span class="tag ${c.status === "pass" ? "good" : "orange"}">${labels[c.status] || esc(c.status)}</span></td><td>${c.count === undefined ? "—" : num(c.count)}</td></tr>`).join("")}</tbody></table></div><p class="mt">${num(data.pending_payment_reviews)} سفارش نیازمند بررسی پرداخت؛ ${num(data.unknown_payments)} درخواست پرداخت با نتیجهٔ نامشخص.</p><p class="small muted">${data.online_payment_configured ? "اطلاعات درگاه تنظیم شده است؛ انجام تراکنش واقعی هنوز باید تأیید شود." : "درگاه آنلاین تنظیم نشده است."}</p><div class="notice">${esc(data.notice)}</div><button class="btn secondary" data-action="refresh-health">بررسی دوباره</button></section>`;
+    content = `<section class="card padded"><h2>سلامت داده و تنظیمات استقرار</h2><p class="muted mt">موتور دیتابیس: ${esc(data.database)} — نسخهٔ ساختار: ${num(data.schema_version)}</p><div class="notice ${data.integrity_ok ? "" : "error"}">${data.integrity_ok ? "در بررسی‌های انجام‌شده ناسازگاری داده پیدا نشد." : "ناسازگاری داده پیدا شد؛ پیش از اصلاح، پشتیبان بگیرید و علت را بررسی کنید."}</div><div class="table-scroll"><table class="data"><thead><tr><th>بررسی</th><th>نتیجه</th><th>تعداد مغایرت</th></tr></thead><tbody>${rows.map((c) => `<tr><td class="wrap">${esc(c.label)}</td><td><span class="tag ${c.status === "pass" ? "good" : "orange"}">${labels[c.status] || esc(c.status)}</span></td><td>${c.count === undefined ? "—" : num(c.count)}</td></tr>`).join("")}</tbody></table></div><p class="mt">${num(data.pending_payment_reviews)} سفارش نیازمند بررسی پرداخت؛ ${num(data.unknown_payments)} درخواست پرداخت با نتیجهٔ نامشخص.</p><p class="small muted">${data.online_payment_configured ? "اطلاعات درگاه تنظیم شده است؛ انجام تراکنش واقعی هنوز باید تأیید شود." : "درگاه آنلاین تنظیم نشده است."}</p>${maintenanceInfo(data)}<div class="notice">${esc(data.notice)}</div><button class="btn secondary" data-action="refresh-health">بررسی دوباره</button></section>`;
   } else if (adminKind === "finance") {
     const query = new URLSearchParams();
     for (const key of ["from", "to"]) if (params.get(key)) query.set(key, params.get(key));
@@ -599,7 +574,7 @@ async function adminPage() {
     content = `<form id="finance-filter" class="card padded form-grid">${field("from", "از تاریخ میلادی", report.from, "date", true)}${field("to", "تا تاریخ میلادی", report.to, "date", true)}<div class="form-error" role="alert"></div><button class="btn">نمایش گزارش</button></form><div class="card padded mt"><div class="table-scroll"><table class="data"><thead><tr><th scope="col">روش پرداخت</th><th scope="col">دریافت</th><th scope="col">برگشت وجه</th><th scope="col">خالص دریافت</th></tr></thead><tbody>${rows.join("") || '<tr><td colspan="4">در این بازه دریافت یا بازپرداختی ثبت نشده است.</td></tr>'}</tbody></table></div>${rows.length ? '<button type="button" class="btn secondary small mt" data-action="finance-csv" data-from="' + report.from + '" data-to="' + report.to + '">دریافت CSV</button>' : ""}</div>`;
   } else if (adminKind === "settings") {
     const data = await api("admin/settings");
-    content = `<form id="settings-form" class="card padded"><div class="form-grid">${field("name", "نام فروشگاه", data.name, "text", true)}${field("tagline", "معرفی کوتاه", data.tagline)}${field("phone", "تلفن پاسخ‌گویی", data.phone, "tel")}${field("email", "ایمیل پاسخ‌گویی", data.email, "email")}${field("address", "آدرس دقیق فروشگاه", data.address, "textarea", false, "wide")}${field("hours", "ساعت کاری", data.hours)}${field("currency_rate", "نرخ هر دلار (تومان)", data.currency_rate, "number", true)}${field("cod_reservation_hours", "مهلت رزرو پرداخت در محل (۱ تا ۱۶۸ ساعت)", data.cod_reservation_hours ?? 24, "number", true)}${field("shipping_fee", "هزینه ارسال عادی (تومان)", data.shipping_fee, "number", true)}${field("free_shipping_from", "ارسال رایگان از مبلغ (تومان)", data.free_shipping_from, "number", true)}${field("installation_free_from", "نصب رایگان از مبلغ (تومان)", data.installation_free_from, "number", true)}${field("latitude", "عرض جغرافیایی", data.latitude ?? "", "number")}${field("longitude", "طول جغرافیایی", data.longitude ?? "", "number")}${field("about", "درباره فروشگاه", data.about, "textarea", false, "wide")}${field("transfer_instructions", "راهنمای واریز بانکی برای خریدار", data.transfer_instructions || "", "textarea", false, "wide")}</div><label class="check"><input name="cod_enabled" type="checkbox" ${data.cod_enabled ? "checked" : ""}>پرداخت در محل فعال باشد</label><label class="check"><input name="transfer_enabled" type="checkbox" ${data.transfer_enabled ? "checked" : ""}>واریز بانکی با تأیید دستی فعال باشد</label><p class="small muted">نرخ دستی به‌صورت پایدار ذخیره می‌شود و فقط قیمت‌های دلاری را تغییر می‌دهد. اطلاعات محرمانه درگاه در تنظیمات سرور قرار می‌گیرد.</p><div class="form-error"></div><button class="btn">ذخیره تنظیمات</button></form>`;
+    content = `<form id="settings-form" class="card padded"><div class="form-grid">${field("name", "نام فروشگاه", data.name, "text", true)}${field("tagline", "معرفی کوتاه", data.tagline)}${field("phone", "تلفن پاسخ‌گویی", data.phone, "tel")}${field("email", "ایمیل پاسخ‌گویی", data.email, "email")}${field("address", "آدرس دقیق فروشگاه", data.address, "textarea", false, "wide")}${field("hours", "ساعت کاری", data.hours)}${field("currency_rate", "نرخ هر دلار (تومان)", data.currency_rate, "number", true)}${field("cod_reservation_hours", "مهلت رزرو پرداخت در محل (۱ تا ۱۶۸ ساعت)", data.cod_reservation_hours ?? 24, "number", true)}${shippingSettings(data)}${field("installation_free_from", "نصب رایگان از مبلغ (تومان)", data.installation_free_from, "number", true)}${field("latitude", "عرض جغرافیایی", data.latitude ?? "", "number")}${field("longitude", "طول جغرافیایی", data.longitude ?? "", "number")}${field("about", "درباره فروشگاه", data.about, "textarea", false, "wide")}${field("transfer_instructions", "راهنمای واریز بانکی برای خریدار", data.transfer_instructions || "", "textarea", false, "wide")}</div><label class="check"><input name="checkout_paused" type="checkbox" ${data.checkout_paused ? "checked" : ""}>توقف موقت ثبت سفارش جدید</label><p class="small muted">مشاهده فروشگاه، پیگیری و پرداخت سفارش‌های قبلی همچنان امکان‌پذیر است.</p><label class="check"><input name="cod_enabled" type="checkbox" ${data.cod_enabled ? "checked" : ""}>پرداخت در محل فعال باشد</label><label class="check"><input name="transfer_enabled" type="checkbox" ${data.transfer_enabled ? "checked" : ""}>واریز بانکی با تأیید دستی فعال باشد</label><p class="small muted">نرخ دستی به‌صورت پایدار ذخیره می‌شود و فقط قیمت‌های دلاری را تغییر می‌دهد. اطلاعات محرمانه درگاه در تنظیمات سرور قرار می‌گیرد.</p><div class="form-error"></div><button class="btn">ذخیره تنظیمات</button></form>`;
   } else {
     const query = new URLSearchParams(params);
     query.delete("section");
@@ -1098,8 +1073,21 @@ async function route() {
   if (current !== seq) return;
   $("#app").innerHTML =
     header() +
+    (boot.store.checkout_paused && !["admin", "cart"].includes(parts[0])
+      ? '<div class="container notice" role="status">ثبت سفارش جدید موقتاً متوقف است. سفارش‌های قبلی قابل پیگیری هستند.</div>'
+      : "") +
     `<main id="main" tabindex="-1" class="container">${content}</main>` +
     footer();
+  const shippingMode = $("#settings-form select[name=shipping_mode]");
+  if (shippingMode) {
+    const syncFields = () => {
+      const fields = shippingMode.form.elements;
+      fields.shipping_fee.disabled = shippingMode.value === "free";
+      fields.free_shipping_from.disabled = shippingMode.value !== "threshold";
+    };
+    shippingMode.addEventListener("change", syncFields);
+    syncFields();
+  }
   document.documentElement.classList.remove("is-navigating");
   $("#app").removeAttribute("aria-busy");
   document.title =
@@ -1406,7 +1394,7 @@ document.addEventListener("submit", (e) => {
           key: commandId(),
           scope: boot.checkout_scope,
           body: { ...data, items: cart.map((item) => ({ ...item })), coupon,
-            service_id: serviceId || undefined, expected_total: quote.total_amount },
+            service_id: serviceId || undefined, expected_total: Number(form.dataset.total) },
         };
         try { sessionStorage.setItem("amir_pending_order", JSON.stringify(command)); }
         catch { throw new Error("ذخیره درخواست در مرورگر ممکن نیست. سفارشی ارسال نشد."); }
@@ -1604,12 +1592,13 @@ document.addEventListener("submit", (e) => {
           data[input.name] = input.checked;
         for (const k of [
           "shipping_fee",
+          "cod_max_total",
           "free_shipping_from",
           "cod_reservation_hours",
           "installation_free_from",
           "currency_rate",
         ])
-          data[k] = Number(data[k]);
+          if (k in data) data[k] = Number(data[k]);
         for (const k of ["latitude", "longitude"])
           data[k] = data[k] === "" ? null : Number(data[k]);
         await api("admin/settings", { method: "PUT", body: data });

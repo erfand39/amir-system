@@ -167,6 +167,10 @@ accepted(
     $quote["total_amount"] === 2150000,
     "coupon service and shipping total reconcile",
 );
+accepted($quote["shipping"]["remaining"] === 1000000, "free shipping progress excludes coupon and installation");
+$adminCall("settings", ["cod_max_total" => 2150000], "PUT");
+accepted($buyerCall("cart/quote", $body, "POST")["payment"]["cod"], "COD limit includes coupon, shipping and installation");
+$adminCall("settings", ["cod_max_total" => 0], "PUT");
 $body["expected_total"] = $quote["total_amount"];
 $order = $buyerCall(
     "orders",

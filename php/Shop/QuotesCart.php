@@ -162,10 +162,8 @@ trait QuotesCart
             $discount = min($subtotal, $discount);
         }
         $settings = $this->setting("store");
-        $shipping =
-            $subtotal >= (int) $settings["free_shipping_from"]
-                ? 0
-                : (int) $settings["shipping_fee"];
+        $delivery = CheckoutPolicy::shipping($settings, $subtotal);
+        $shipping = $delivery["amount"];
         $service = null;
         $serviceAmount = 0;
         if (!empty($d["service_id"])) {
@@ -187,6 +185,10 @@ trait QuotesCart
             "subtotal" => $subtotal,
             "coupon_amount" => $discount,
             "shipping_amount" => $shipping,
+            "shipping" => $delivery,
+            "checkout_paused" => !empty($settings["checkout_paused"]),
+            "payment" => CheckoutPolicy::methods($settings, $this->cfg, $total),
+            "cod_max_total" => $settings["cod_enabled"] ? (int) ($settings["cod_max_total"] ?? 0) : 0,
             "service_amount" => $serviceAmount,
             "total_amount" => $total,
             "coupon_id" => $coupon["id"] ?? null,

@@ -13,6 +13,7 @@ try {
     $shop->init();
     $shop->expire();
     $pruned = $shop->pruneExpiredState();
+    $shop->settingSave("maintenance_last_success", dt());
     printf("Expired sessions removed: %d; expired rate limits removed: %d\n", $pruned["sessions"], $pruned["rate_limits"]);
 } catch (Throwable $error) {
     error_log("Amir System maintenance failed: " . get_class($error));

@@ -19,17 +19,25 @@ trait StoreSettings
                 }
             }
             foreach (
-                ["shipping_fee", "free_shipping_from", "installation_free_from"]
+                ["shipping_fee", "free_shipping_from", "installation_free_from", "cod_max_total"]
                 as $k
             ) {
                 if (isset($d[$k])) {
                     $out[$k] = integer_value($d[$k]);
                 }
             }
+            if (array_key_exists("shipping_mode", $d)) {
+                need(in_array($d["shipping_mode"], CheckoutPolicy::SHIPPING_MODES, true), "روش محاسبه ارسال معتبر نیست.");
+                $out["shipping_mode"] = $d["shipping_mode"];
+            }
             foreach (["cod_enabled", "transfer_enabled"] as $k) {
                 if (isset($d[$k])) {
                     $out[$k] = (bool) $d[$k];
                 }
+            }
+            if (array_key_exists("checkout_paused", $d)) {
+                need(is_bool($d["checkout_paused"]), "وضعیت ثبت سفارش معتبر نیست.");
+                $out["checkout_paused"] = $d["checkout_paused"];
             }
             if (isset($d["cod_reservation_hours"])) {
                 $out["cod_reservation_hours"] = integer_value($d["cod_reservation_hours"], 1, 168);

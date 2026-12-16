@@ -60,6 +60,31 @@ $d = [
     "mobile" => "09111110003", "province" => "Kerman", "city" => "Kerman",
     "address" => "Workflow fixture delivery address", "postal_code" => "7612345678", "payment_method" => "transfer",
 ];
+// The quote and the final reservation must use the same checkout rules.
+$settings = fn($values) => $call("PUT", "admin/settings", $values, $owner);
+$quoteForCart = fn() => $call("POST", "cart/quote", $d, $buyer);
+$original = $shop->setting("store");
+$subtotal = $quoteForCart()["subtotal"];
+check(rejects(400, fn() => $settings(["shipping_mode" => "unknown"])), "unknown shipping mode rejected");
+check(rejects(400, fn() => $settings(["cod_max_total" => -1])), "negative COD limit rejected");
+$settings(["shipping_mode" => "threshold", "shipping_fee" => 35000, "free_shipping_from" => $subtotal + 1]);
+$below = $quoteForCart();
+check($below["shipping_amount"] === 35000 && $below["shipping"]["remaining"] === 1, "shipping applies below threshold");
+$settings(["free_shipping_from" => $subtotal]);
+check($quoteForCart()["shipping_amount"] === 0, "threshold is inclusive");
+$settings(["shipping_mode" => "flat", "cod_max_total" => $subtotal + 35000]);
+$flat = $quoteForCart();
+check($flat["shipping_amount"] === 35000 && $flat["payment"]["cod"], "flat shipping and inclusive COD limit");
+$cod = array_replace($d, ["payment_method" => "cod", "expected_total" => $flat["total_amount"]]);
+$settings(["cod_max_total" => $subtotal + 34999]);
+check(!$quoteForCart()["payment"]["cod"] && $quoteForCart()["payment"]["transfer"], "quote excludes COD above limit");
+check(rejects(409, fn() => $shop->createOrder($cod, $buyer, "test-checkout-change-001")), "recheck COD before reserving");
+$settings(["shipping_mode" => "free", "cod_max_total" => 0]);
+check($quoteForCart()["shipping_amount"] === 0 && $quoteForCart()["payment"]["cod"], "free shipping and uncapped COD");
+check(rejects(409, fn() => $shop->createOrder($cod, $buyer, "test-checkout-change-002")), "stale checkout price rejected");
+check($available() === $base, "no reservation on checkout conflicts");
+$settings(["shipping_mode" => "threshold", "shipping_fee" => $original["shipping_fee"],
+    "free_shipping_from" => $original["free_shipping_from"]]);
 $bundle = $call("POST", "admin/bundles", ["title" => "Workflow bundle", "discount_bps" => 1000,
     "items" => [["product_id" => $pid, "qty" => 1]], "active" => true], $manager);
 $quote = $shop->quote(["items" => [$d["items"][0], ["id" => $bundle["id"], "kind" => "bundle", "qty" => 2]]]);
@@ -67,6 +92,14 @@ check($quote["required_stock"][$pid] === 4 && array_sum(array_column($quote["exp
     "Standalone and bundle quantities share one stock pool and reconcile");
 $o = $shop->createOrder($d, $buyer, "test-workflow-transfer-001");
 $id = $o["id"];
+$settings(["checkout_paused" => true]);
+$paused = $quoteForCart();
+check($paused["checkout_paused"] && !in_array(true, $paused["payment"], true), "paused checkout keeps quotes and hides all methods");
+check(rejects(409, fn() => $shop->createOrder($d, $buyer, "test-paused-order-001")), "pause prevents new orders");
+check($shop->createOrder($d, $buyer, "test-workflow-transfer-001")["id"] === $id, "pause allows recovery of already accepted orders");
+check($shop->order($id, $buyer)["id"] === $id && $available() === $base - 2, "existing order and reservation unchanged");
+$settings(["checkout_paused" => false]);
+check($quoteForCart()["payment"]["transfer"], "checkout resumes with the configured methods");
 $route = "admin/orders/" . $id;
 check($o["status"] === "pending_payment" && $o["expires_at"] > dt() && $available() === $base - 2, "Transfer starts unpaid with a bounded reservation");
 check($shop->createOrder($d, $buyer, "test-workflow-transfer-001")["id"] === $id, "Order replay returns the same order");
