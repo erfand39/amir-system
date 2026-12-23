@@ -12,7 +12,7 @@ files = check_output(["git", "ls-files", "-z", "--", "public", "php"], cwd=root)
 extras = [
     ".env.example", "VERSION.txt", "database/health-checks.json",
     "database/01_schema.sql", "database/02_empty_store.sql", "database/09_sms.sql",
-    "docs/LIMOO.fa.md", "docs/SMS.fa.md", "docs/Vazirmatn-OFL.txt", "docs/fflate-LICENSE.txt",
+    "docs/LIMOO.fa.md", "docs/LAUNCH.fa.md", "docs/SMS.fa.md", "docs/Vazirmatn-OFL.txt", "docs/fflate-LICENSE.txt",
 ]
 assert "php/Operations/WebJobs.php" in files and "public/index.php" in files
 buffer = io.BytesIO()
@@ -26,7 +26,7 @@ with zipfile.ZipFile(buffer, "w") as archive:
             marker = b"$appRoot = dirname(__DIR__);"
             if data.count(marker) != 1:
                 raise ValueError("Unexpected front controller")
-            data = data.replace(marker, b"$appRoot = dirname(__DIR__) . '/amir-private';")
+            data = data.replace(marker, b"define('AMIR_CPANEL_RELEASE', true);\n$appRoot = dirname(__DIR__) . '/amir-private';")
         dest = "public_html/" + name[7:] if name.startswith("public/") else "amir-private/" + name
         entry = zipfile.ZipInfo(dest)
         entry.create_system = 3

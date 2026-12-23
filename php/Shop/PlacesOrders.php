@@ -161,6 +161,11 @@ trait PlacesOrders
                     need($this->db->lock("SELECT id FROM sessions WHERE id=?", [$s["id"]]),
                         "نشست شما تغییر کرده است؛ صفحه را تازه کنید.", 419);
                 }
+                // Take a shared read before the first snapshot so a concurrent
+                // pause or tariff edit cannot be missed during checkout.
+                if ($this->db->driver === "mysql") {
+                    $this->db->get("SELECT id FROM settings WHERE id='store' LOCK IN SHARE MODE");
+                }
                 if ($old = $previous()) {
                     return $old;
                 }

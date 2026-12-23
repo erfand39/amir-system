@@ -123,6 +123,12 @@ trait ManagesOrders
             return $this->order($oid, $s);
         });
     }
+    public function maintenanceFresh(): bool
+    {
+        $last = $this->setting("maintenance_last_success", null);
+        return is_string($last) && $last >= later(-900) && $last <= dt();
+    }
+
     public function expire(): void
     {
         $rows = $this->db->all(

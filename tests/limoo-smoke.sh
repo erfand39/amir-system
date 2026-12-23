@@ -32,6 +32,7 @@ DB_HOST=db
 DB_USER=shop
 DB_PASSWORD=fixture
 DB_NAME=amir_test_limoo
+SETUP_TOKEN=$(openssl rand -hex 32)
 AMIR_JOB_KEY=$key
 AMIR_OPS_DIR=/srv/amir-ops
 AMIR_WEB_JOBS=true
@@ -95,6 +96,36 @@ EOF
 request() { web curl -sS --max-time 30 -o /tmp/result -w '%{http_code}' "$@"; }
 post() { request -X POST -H "X-Amir-Job-Key: $key" "https://shop.test/ops/run/$1"; }
 test "$(request https://shop.test/)" = 200
+test "$(request http://shop.test/cart)" = 302
+test "$(request https://shop.test/api/bootstrap)" = 200
+web grep -q '"checkout_paused":true' /tmp/result
+# Exercise the one-time setup, session rotation and owner dashboard against the empty release.
+web bash -e <<'CHECK'
+cd /srv/amir-private
+api=https://shop.test/api
+curl -fsS -c /tmp/cookies "$api/bootstrap" >/tmp/bootstrap
+php -r '
+$cfg = parse_ini_file(".env", false, INI_SCANNER_RAW);
+echo json_encode(["name"=>"Owner Fixture", "phone"=>"09123456789",
+    "password"=>bin2hex(random_bytes(16)), "setup_token"=>$cfg["SETUP_TOKEN"]]);
+' >/tmp/form
+csrf=$(php -r 'echo json_decode(file_get_contents("/tmp/bootstrap"),true)["data"]["csrf"];')
+curl -fsS -b /tmp/cookies -c /tmp/cookies -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' \
+  --data-binary @/tmp/form "$api/setup" >/dev/null
+sed -i '/SETUP_TOKEN=/d' .env
+for page in overview settings health; do
+  curl -fsS -b /tmp/cookies "$api/admin/$page" > /tmp/report
+  grep -q '"status":"success"' /tmp/report
+done
+php -r '
+$r=json_decode(file_get_contents("/tmp/report"),true)["data"];
+$c=array_column($r["deployment_checks"],"status","id");
+if (!$r["integrity_ok"] || $c["setup_closed"] !== "pass" || $c["checkout"] !== "warn") exit(1);'
+CHECK
+test "$(request https://shop.test/payment/callback)" = 400
+web grep -q 'پیگیری پرداخت' /tmp/result
+test "$(request https://shop.test/admin)" = 200
+web grep -q 'noindex' /tmp/result
 test "$(request https://shop.test/manifest.json)" = 200
 test "$(request https://shop.test/.env)" = 403
 test "$(request -X POST https://shop.test/ops/run/backup)" = 404
@@ -117,6 +148,18 @@ sql -e 'CREATE DATABASE amir_test_restored'
 web sh -c 'gzip -dc /srv/amir-ops/*.sql.gz' | sql amir_test_restored
 test "$(sql -e 'SELECT COUNT(*) FROM amir_test_restored.settings')" = "$(sql -e 'SELECT COUNT(*) FROM amir_test_limoo.settings')"
 test "$(sql -e 'SELECT COUNT(*) FROM amir_test_limoo.settings a JOIN amir_test_restored.settings b ON a.id=b.id WHERE BINARY a.value<>BINARY b.value')" = 0
+# A local snapshot must not mask a failed off-site upload.
+remote_state() {
+  web php -r 'require "/srv/amir-private/php/api.php";
+    $cfg=read_config();
+    $s=new Shop(new DB($cfg),$cfg);
+    echo array_column(health_report($s)["deployment_checks"],"status","id")["remote_backup"];'
+}
+test "$(remote_state)" = pass
+web sed -i 's/AMIR_BACKUP_PUT_TOKEN=fixture/AMIR_BACKUP_PUT_TOKEN=wrong/' /srv/amir-private/.env
+sleep 1
+test "$(post backup)" = 503
+test "$(remote_state)" = warn
 # A failed backup must preserve the last known good pointer.
 latest=$(web cat /srv/amir-ops/amir_test_limoo.latest)
 sql amir_test_limoo -e 'CREATE VIEW invalid_view AS SELECT id FROM settings'

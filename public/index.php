@@ -4,6 +4,19 @@ ini_set('display_errors', '0');
 $appRoot = dirname(__DIR__);
 require_once $appRoot . '/php/core.php';
 $pageConfig = read_config();
+// The cPanel release terminates TLS directly. Never redirect a job or a POST with secrets.
+if (defined('AMIR_CPANEL_RELEASE') && $pageConfig['production']
+    && Operations::validOrigin($pageConfig['origin'])
+    && (!in_array($_SERVER['HTTPS'] ?? '', ['on', '1'], true)
+        || strcasecmp($pageConfig['origin'], 'https://' . ($_SERVER['HTTP_HOST'] ?? '')) !== 0)) {
+    $uri = $_SERVER['REQUEST_URI'] ?? '/';
+    if (!in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET', 'HEAD'], true) || str_starts_with($uri, '/ops/')) {
+        http_response_code(404);
+        return;
+    }
+    header('Location: ' . $pageConfig['origin'] . '/' . ltrim($uri, '/'), true, 302);
+    return;
+}
 header("X-Content-Type-Options: nosniff");
 header("X-Frame-Options: DENY");
 header("Referrer-Policy: strict-origin-when-cross-origin");
@@ -55,6 +68,8 @@ header("Content-Type: text/html; charset=utf-8");
 header("Cache-Control: no-cache");
 $html = file_get_contents(__DIR__ . ($known ? "/index.html" : "/404.html"));
 if (preg_match('#^/(admin|profile|cart|order|invoice|setup|login|register)(/|$)#', $path)) {
+    header("Cache-Control: private, no-store");
+    header("X-Robots-Tag: noindex, nofollow");
     $html = str_replace("</head>", '<meta name="robots" content="noindex,nofollow"></head>', $html);
 } elseif ($known) {
     try {

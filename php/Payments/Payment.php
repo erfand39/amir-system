@@ -58,7 +58,7 @@ final class Payment
     public function request(string $oid, array $s): array
     {
         need(
-            $this->shop->cfg["merchant"] && $this->shop->cfg["origin"],
+            CheckoutPolicy::online($this->shop->cfg),
             "درگاه و آدرس اصلی فروشگاه تنظیم نشده‌اند.",
             409,
         );
@@ -118,7 +118,7 @@ final class Payment
                 throw new HttpError("درگاه درخواست را نپذیرفت. می‌توانید دوباره تلاش کنید.", 409);
             }
             need(
-                (int) ($d["code"] ?? 0) === 100 &&
+                in_array($d["code"] ?? null, [100, "100"], true) &&
                     is_string($d["authority"] ?? null) &&
                     preg_match('/^[A-Za-z0-9_-]{10,100}$/D', $d["authority"]),
                 "درگاه درخواست را نپذیرفت.",
@@ -199,11 +199,23 @@ final class Payment
             ".zarinpal.com/pg/StartPay/" .
             rawurlencode($authority);
     }
+    public function callback(string $authority, string $status): array
+    {
+        try {
+            return $this->verify($authority, $status);
+        } catch (HttpError $e) {
+            if (!in_array($e->status, [409, 502, 503], true)) throw $e;
+            // A failed verification is not a declined payment. Keep it recheckable.
+            $row = $this->db->get("SELECT order_id FROM payments WHERE authority=? AND status='pending'", [$authority]);
+            if (!$row) throw $e;
+            return ["order_id" => $row["order_id"], "paid" => false, "retry_check" => true];
+        }
+    }
+
     public function verify(string $authority, string $status): array
     {
-        need($this->shop->cfg["merchant"], "درگاه فعال نیست.", 409);
         need(
-            preg_match('/^[A-Za-z0-9_-]{10,100}$/', $authority),
+            preg_match('/^[A-Za-z0-9_-]{10,100}$/D', $authority),
             "شناسه پرداخت معتبر نیست.",
         );
         $p = $this->db->get("SELECT * FROM payments WHERE authority=?", [
@@ -216,14 +228,16 @@ final class Payment
         if ($status !== "OK") {
             return ["order_id" => $p["order_id"], "paid" => false];
         }
+        need(CheckoutPolicy::online($this->shop->cfg), "درگاه فعال نیست.", 409);
         $result = $this->call("verify", [
             "merchant_id" => $this->shop->cfg["merchant"],
             "amount" => (int) $p["amount"] * 10,
             "authority" => $authority,
         ]);
         need(
-            in_array((int) ($result["code"] ?? 0), [100, 101], true) &&
-                !empty($result["ref_id"]),
+            in_array($result["code"] ?? null, [100, 101, "100", "101"], true)
+                && (is_int($result["ref_id"] ?? null) || is_string($result["ref_id"] ?? null))
+                && !empty($result["ref_id"]) && preg_match('/^[A-Za-z0-9_-]{1,100}$/D', (string) $result["ref_id"]),
             "پرداخت توسط درگاه تأیید نشد.",
             409,
         );

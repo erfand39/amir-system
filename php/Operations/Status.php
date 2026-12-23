@@ -3,6 +3,13 @@ declare(strict_types=1);
 
 final class Operations
 {
+    public static function validOrigin(string $origin): bool
+    {
+        return filter_var($origin, FILTER_VALIDATE_URL) !== false
+            && preg_match('~^https://[a-z0-9.-]+(?::[0-9]+)?$~iD', $origin)
+            && !str_ends_with(strtolower((string) parse_url($origin, PHP_URL_HOST)), ".example");
+    }
+
     public static function directory(string $path): ?string
     {
         if ($path === "" || !str_starts_with($path, "/")) return null;
@@ -17,11 +24,21 @@ final class Operations
         return $dir;
     }
 
+    public static function remoteConfigured(): bool
+    {
+        return (bool) (amir_env("AMIR_BACKUP_PUT_URL") || amir_env("AMIR_BACKUP_PUT_TOKEN"));
+    }
+
+    public static function replicaMarker(string $file): string
+    {
+        return hash("sha256", rtrim((string) amir_env("AMIR_BACKUP_PUT_URL"), "/") . "/" . $file);
+    }
+
     public static function summary(string $path, string $db, string $origin): array
     {
         $dir = self::directory($path);
         $backup = $check = null;
-        $online = false;
+        $online = $replicated = false;
         if ($dir) {
             $monitor = $dir . "/monitor.json";
             if (is_readable($monitor)) {
@@ -36,6 +53,8 @@ final class Operations
                 if (preg_match('/^amir-' . preg_quote($db, '/') . '-\d{8}T\d{6}Z\.sql\.gz$/D', $file)
                     && is_file("$dir/$file") && is_file("$dir/$file.sha256") && filesize("$dir/$file") > 0) {
                     $backup = filemtime("$dir/$file");
+                    $replicated = is_readable("$dir/$db.replicated")
+                        && self::replicaMarker($file) === file_get_contents("$dir/$db.replicated", false, null, 0, 128);
                 }
             }
         }
@@ -43,6 +62,7 @@ final class Operations
         $stamp = fn($time) => is_int($time) ? gmdate("Y-m-d H:i:s", $time) : null;
         return [
             "configured" => $dir !== null,
+            "replicated" => $replicated,
             "backup_at" => $stamp($backup), "backup_recent" => $recent($backup, 30 * 3600),
             "checked_at" => $stamp($check), "monitor_ok" => $online && $recent($check, 900),
         ];

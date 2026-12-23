@@ -9,9 +9,7 @@ try {
         if (!extension_loaded($module)) $issues[] = "extension." . $module;
     }
     if (PHP_VERSION_ID < 80200) $issues[] = "php_version";
-    if (!filter_var($cfg["origin"], FILTER_VALIDATE_URL)
-        || !preg_match('~^https://[a-z0-9.-]+(?::[0-9]+)?$~iD', $cfg["origin"])
-        || str_ends_with(strtolower($cfg["origin"]), ".example")) $issues[] = "production_origin";
+    if (!Operations::validOrigin($cfg["origin"])) $issues[] = "production_origin";
     if (amir_env("AMIR_ALLOW_BOOTSTRAP") === "true") $issues[] = "disable_test_bootstrap";
     if (!$cfg["maintenance_cron"]) $issues[] = "maintenance_schedule";
     if (is_file($cfg["root"] . "/.env") && (fileperms($cfg["root"] . "/.env") & 0077)) $issues[] = "env_permissions";

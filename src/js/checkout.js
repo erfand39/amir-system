@@ -80,11 +80,35 @@ export function shippingSettings(data) {
   ${field("shipping_fee", "تعرفه ثابت ارسال (تومان)", data.shipping_fee, "number", true)}
   ${field("free_shipping_from", "حد خرید برای ارسال رایگان (تومان)", data.free_shipping_from, "number", true)}
   ${field("cod_max_total", "سقف پرداخت در محل (تومان، صفر یعنی بدون سقف)", data.cod_max_total ?? 0, "number", true)}
-  <p class="small muted wide">در حالت مبلغ مشخص، جمع قیمت کالاها پیش از تخفیف کوپن و بدون خدمات نصب ملاک است. سقف پرداخت در محل روی مبلغ نهایی اعمال می‌شود. اگر روش دیگری فعال نباشد، سفارش بالاتر از سقف قابل ثبت نیست.</p>`;
+  <p class="small muted wide">در حالت مبلغ مشخص، جمع قیمت کالاها پیش از تخفیف کوپن و بدون خدمات نصب ملاک است. سقف پرداخت در محل روی مبلغ نهایی اعمال می‌شود. برای تعیین سقف در فروشگاه فعال، یک روش پرداخت جایگزین هم تنظیم کنید.</p>`;
+}
+
+export function launchSummary(data) {
+  const checks = data.deployment_checks.filter(c => c.id !== "orders_open");
+  const incomplete = checks.filter(c => c.status !== "pass");
+  const payments = data.pending_payment_reviews + data.unknown_payments;
+  const open = data.deployment_checks.some(c => c.id === "orders_open" && c.status === "pass");
+  const title = !data.integrity_ok || payments || incomplete.length
+    ? "موارد نیازمند بررسی پیش از فروش" : "بررسی‌های خودکار انجام شد";
+  return `<section class="notice mt"><strong>${title}</strong>
+    <p>سفارش‌گیری ${open ? "باز" : "متوقف"} است. ${num(checks.length - incomplete.length)} از ${num(checks.length)} بررسی استقرار موفق بوده است.</p>
+    ${incomplete.length ? `<ul>${incomplete.map(c => `<li>${esc(c.label)}</li>`).join("")}</ul>` : ""}
+    ${payments ? `<a href="/admin?section=orders">بررسی پرداخت‌های تعیین‌تکلیف‌نشده</a>` : ""}
+    <p>تست خرید و بازگردانی بکاپ روی هاست واقعی را جداگانه انجام دهید.</p></section>`;
+}
+
+export function paymentFollowup(order, query) {
+  if (order.payment_method !== "online" || order.payment_status !== "unpaid") return "";
+  const status = new URLSearchParams(query).get("payment");
+  if (status === "check") return "نتیجه پرداخت هنوز مشخص نیست. اگر وجه کسر شده، پیش از پرداخت دوباره از درگاه استعلام بگیرید یا با پشتیبانی تماس بگیرید.";
+  if (status === "unverified") return "پرداخت تأیید نشده است. اگر از حسابتان مبلغی کم شده، پیش از تلاش مجدد از درگاه استعلام بگیرید.";
+  return "";
 }
 
 export function maintenanceInfo(data) {
-  const mode = data.maintenance_cron ? "با زمان‌بندی سرور" : "هنگام درخواست‌های سایت";
+  const mode = data.maintenance_fallback ? "موقتاً با درخواست‌های سایت، زمان‌بند را بررسی کنید"
+    : !data.maintenance_cron ? "هنگام درخواست‌های سایت"
+    : data.web_jobs ? "با زمان‌بند HTTPS" : "با زمان‌بندی سرور";
   const last = data.maintenance_last_success ? stamp(data.maintenance_last_success, true) : "هنوز ثبت نشده";
   const ops = data.operations;
   const status = ops ? `<div class="operations-status">

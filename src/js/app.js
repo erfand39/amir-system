@@ -1,5 +1,5 @@
 import { adminHeader, adminNav, adminTabs, dashboard, sectionsFor } from "./dashboard.js";
-import { paymentLabels, paymentChoices, summary, shippingSettings, maintenanceInfo, recentErrors } from "./checkout.js";
+import { paymentLabels, paymentChoices, summary, shippingSettings, maintenanceInfo, recentErrors, launchSummary, paymentFollowup } from "./checkout.js";
 import { esc, num, money, stamp } from "./format.js";
 import { aboutShop, brandMark, channels, directContacts, identitySettings, shopPhoto, terms } from "./identity.js";
 import { announcement, contentSettings, guides, guideLinks, guidePage } from "./guides.js";
@@ -69,7 +69,7 @@ async function api(path, options = {}) {
   }
   const r = await response.json().catch(() => null);
   if (!response.ok || !r || r.status !== "success") {
-    if (response.status === 419) {
+    if (response.status === 419 && path !== "bootstrap") {
       boot = await api("bootstrap");
     }
     throw Object.assign(
@@ -309,7 +309,11 @@ let deliveryDraft = {};
 async function cartPage() {
   const stored = sessionStorage.getItem("amir_pending_order");
   if (stored) {
-    const command = JSON.parse(stored);
+    let command;
+    try { command = JSON.parse(stored); } catch { command = null; }
+    if (!command || typeof command.key !== "string" || !command.key) {
+      return head("پیگیری سفارش") + '<div class="notice error">اطلاعات پیگیری مرورگر ناقص است. قبل از خرید دوباره، سفارش‌های خود را بررسی کنید یا با فروشگاه تماس بگیرید.</div><div class="button-row"><a href="/profile" class="btn">بررسی سفارش‌ها</a><button class="btn secondary" data-action="clear-pending">نتیجه را بررسی کردم</button></div>';
+    }
     try {
       const recovered = await api("orders/recover", { method: "POST", body: { key: command.key } });
       if (recovered.id) {
@@ -320,7 +324,7 @@ async function cartPage() {
     } catch (e) {
       if (e.status !== 419 && e.status && e.status < 500) toast(e.message, true);
     }
-    if (command.scope !== boot.checkout_scope)
+    if (!command.body || command.scope !== boot.checkout_scope)
       return `${head("بررسی درخواست قبلی")}<div class="notice error">نشست خرید تغییر کرده است. سفارش‌های حساب یا نتیجه درخواست با شناسه <bdi dir="ltr">${esc(command.key)}</bdi> را با پشتیبانی بررسی کنید.</div><div class="button-row"><a class="btn" href="/profile">بررسی سفارش‌ها</a><button class="btn secondary" data-action="clear-pending">نتیجه را بررسی کردم</button></div>`;
     return `${head("ادامه ثبت سفارش")}<form id="retry-checkout-form" class="card padded"><p>پاسخ ثبت سفارش هنوز دریافت نشده است. با بررسی دوباره، همان درخواست و همان شماره عملیات به فروشگاه ارسال می‌شود.</p><div class="form-error" role="alert"></div><button class="btn">بررسی و ادامه سفارش</button></form>`;
   }
@@ -386,8 +390,16 @@ function customerOrderActions(o) {
   ${o.can_cancel ? `<button type="button" class="btn secondary mt" data-cancel-order="${esc(o.id)}">لغو سفارش</button>` : ""}`;
 }
 async function orderPage(oid, invoice = false) {
-  const o = await api("orders/" + encodeURIComponent(oid));
-  return `<section class="card padded receipt">${invoice ? `<div class="invoice-head"><div><span class="eyebrow">صورت‌حساب سفارش</span><h1>${esc(boot.store.name)}</h1></div><b>${esc(o.tracking_code)}</b></div>` : `<span class="eyebrow">سفارش شما ثبت شده است</span><h1 class="mt tracking-title">${esc(o.tracking_code)}</h1>`}<div class="row">${tag(o.status)}${tag(o.payment_status)}<span class="small muted">آخرین تغییر ${stamp(o.updated_at, true)}</span></div><div class="notice">${o.payment_status === "refunded" ? "برگشت وجه این سفارش ثبت شده است." : o.payment_status === "paid" ? "پرداخت این سفارش تأیید شده است." : ["cancelled", "expired"].includes(o.status) ? "رزرو این سفارش پایان یافته است." : o.payment_uncertain ? "نتیجهٔ درخواست درگاه در حال بررسی است. برای پیگیری با فروشگاه تماس بگیرید." : o.payment_method === "online" ? "برای نهایی‌شدن پرداخت، از دکمه پرداخت آنلاین استفاده کنید." : "سفارش ثبت شده است و تأیید دریافت وجه در انتظار است."}</div><div class="form-grid small"><p><b>تحویل‌گیرنده:</b> ${esc(o.customer_name)}</p><p><b>شماره تماس:</b> ${esc(o.mobile)}</p><p class="wide"><b>آدرس:</b> ${esc(o.province)}، ${esc(o.city)}، ${esc(o.address)} — ${esc(o.postal_code)}</p></div><div class="table-scroll"><table class="data"><thead><tr><th>شرح کالا</th><th>تعداد</th><th>بهای واحد</th><th>جمع ردیف</th></tr></thead><tbody>${o.items.map((i) => `<tr><td class="wrap">${esc(i.title)}</td><td>${num(i.qty)}</td><td>${money(i.unit_price)}</td><td>${money(i.line_total)}</td></tr>`).join("")}</tbody></table></div><div class="mt">${[
+  let o;
+  try {
+    o = await api("orders/" + encodeURIComponent(oid));
+  } catch (error) {
+    if (error.status !== 403) throw error;
+    return `${head("پیگیری سفارش")}<p class="notice">سفارش را با همان مرورگر یا حسابی که خرید را انجام دادید باز کنید. اگر وجه کسر شده، پیش از خرید دوباره با پشتیبانی تماس بگیرید.</p>
+      <div class="button-row"><a class="btn" href="/profile">حساب و سفارش‌ها</a><a class="btn secondary" href="/contact">پشتیبانی</a></div>`;
+  }
+  const followup = invoice ? "" : paymentFollowup(o, location.search);
+  return `<section class="card padded receipt">${invoice ? `<div class="invoice-head"><div><span class="eyebrow">صورت‌حساب سفارش</span><h1>${esc(boot.store.name)}</h1></div><b>${esc(o.tracking_code)}</b></div>` : `<span class="eyebrow">سفارش شما ثبت شده است</span><h1 class="mt tracking-title">${esc(o.tracking_code)}</h1>`}<div class="row">${tag(o.status)}${tag(o.payment_status)}<span class="small muted">آخرین تغییر ${stamp(o.updated_at, true)}</span></div><div class="notice">${followup || (o.payment_status === "refunded" ? "برگشت وجه این سفارش ثبت شده است." : o.payment_status === "paid" ? "پرداخت این سفارش تأیید شده است." : ["cancelled", "expired"].includes(o.status) ? "رزرو این سفارش پایان یافته است." : o.payment_uncertain ? "نتیجهٔ درخواست درگاه در حال بررسی است. برای پیگیری با فروشگاه تماس بگیرید." : o.payment_method === "online" ? "برای نهایی‌شدن پرداخت، از دکمه پرداخت آنلاین استفاده کنید." : "سفارش ثبت شده است و تأیید دریافت وجه در انتظار است.")}</div><div class="form-grid small"><p><b>تحویل‌گیرنده:</b> ${esc(o.customer_name)}</p><p><b>شماره تماس:</b> ${esc(o.mobile)}</p><p class="wide"><b>آدرس:</b> ${esc(o.province)}، ${esc(o.city)}، ${esc(o.address)} — ${esc(o.postal_code)}</p></div><div class="table-scroll"><table class="data"><thead><tr><th>شرح کالا</th><th>تعداد</th><th>بهای واحد</th><th>جمع ردیف</th></tr></thead><tbody>${o.items.map((i) => `<tr><td class="wrap">${esc(i.title)}</td><td>${num(i.qty)}</td><td>${money(i.unit_price)}</td><td>${money(i.line_total)}</td></tr>`).join("")}</tbody></table></div><div class="mt">${[
     ["کالاها", o.subtotal],
     ["تخفیف", -o.coupon_amount],
     ["ارسال", o.shipping_amount],
@@ -557,7 +569,7 @@ async function adminPage() {
       warn: "نیازمند تنظیم",
       fail: "نیازمند رسیدگی",
     };
-    content = `<section class="card padded"><h2>سلامت داده و تنظیمات استقرار</h2><p class="muted mt">موتور دیتابیس: ${esc(data.database)} — نسخهٔ ساختار: ${num(data.schema_version)}</p><div class="notice ${data.integrity_ok ? "" : "error"}">${data.integrity_ok ? "در بررسی‌های انجام‌شده ناسازگاری داده پیدا نشد." : "ناسازگاری داده پیدا شد؛ پیش از اصلاح، پشتیبان بگیرید و علت را بررسی کنید."}</div><div class="table-scroll"><table class="data"><thead><tr><th>بررسی</th><th>نتیجه</th><th>تعداد مغایرت</th></tr></thead><tbody>${rows.map((c) => `<tr><td class="wrap">${esc(c.label)}</td><td><span class="tag ${c.status === "pass" ? "good" : "orange"}">${labels[c.status] || esc(c.status)}</span></td><td>${c.count === undefined ? "—" : num(c.count)}</td></tr>`).join("")}</tbody></table></div><p class="mt">${num(data.pending_payment_reviews)} سفارش نیازمند بررسی پرداخت؛ ${num(data.unknown_payments)} درخواست پرداخت با نتیجهٔ نامشخص.</p><p class="small muted">${data.online_payment_configured ? "اطلاعات درگاه تنظیم شده است؛ انجام تراکنش واقعی هنوز باید تأیید شود." : "درگاه آنلاین تنظیم نشده است."}</p>${maintenanceInfo(data)}${recentErrors(data.recent_errors)}<div class="notice">${esc(data.notice)}</div><button class="btn secondary" data-action="refresh-page">بررسی دوباره</button></section>`;
+    content = `<section class="card padded"><h2>سلامت داده و تنظیمات استقرار</h2>${launchSummary(data)}<p class="muted mt">موتور دیتابیس: ${esc(data.database)} — نسخهٔ ساختار: ${num(data.schema_version)}</p><div class="notice ${data.integrity_ok ? "" : "error"}">${data.integrity_ok ? "در بررسی‌های انجام‌شده ناسازگاری داده پیدا نشد." : "ناسازگاری داده پیدا شد؛ پیش از اصلاح، پشتیبان بگیرید و علت را بررسی کنید."}</div><div class="table-scroll"><table class="data"><thead><tr><th>بررسی</th><th>نتیجه</th><th>تعداد مغایرت</th></tr></thead><tbody>${rows.map((c) => `<tr><td class="wrap">${esc(c.label)}</td><td><span class="tag ${c.status === "pass" ? "good" : "orange"}">${labels[c.status] || esc(c.status)}</span></td><td>${c.count === undefined ? "—" : num(c.count)}</td></tr>`).join("")}</tbody></table></div><p class="mt">${num(data.pending_payment_reviews)} سفارش نیازمند بررسی پرداخت؛ ${num(data.unknown_payments)} درخواست پرداخت با نتیجهٔ نامشخص.</p><p class="small muted">${data.online_payment_configured ? "اطلاعات درگاه تنظیم شده است؛ انجام تراکنش واقعی هنوز باید تأیید شود." : "درگاه آنلاین تنظیم نشده است."}</p>${maintenanceInfo(data)}${recentErrors(data.recent_errors)}<div class="notice">${esc(data.notice)}</div><button class="btn secondary" data-action="refresh-page">بررسی دوباره</button></section>`;
   } else if (adminKind === "finance") {
     const query = new URLSearchParams();
     for (const key of ["from", "to"]) if (params.get(key)) query.set(key, params.get(key));
@@ -959,7 +971,7 @@ function completeCheckout() {
   saveCart();
 }
 async function submitCheckout(command, retry = false) {
-  if (!command || command.scope !== boot.checkout_scope) return route();
+  if (!command?.body || command.scope !== boot.checkout_scope) return route();
   try {
     const o = await api("orders", { method: "POST", key: command.key, body: command.body });
     completeCheckout();
@@ -1344,6 +1356,14 @@ document.addEventListener("click", async (e) => {
     else if (b.dataset.action === "logout") {
       deliveryDraft = {};
       await api("auth/logout", { method: "POST", body: {} });
+      // Keep the retry key for reconciliation, never the previous buyer's address.
+      try {
+        const pending = JSON.parse(sessionStorage.getItem("amir_pending_order"));
+        if (pending) sessionStorage.setItem("amir_pending_order", JSON.stringify({ key: pending.key, scope: pending.scope }));
+      } catch {
+        sessionStorage.removeItem("amir_pending_order");
+      }
+      orderCount = undefined;
       boot = await api("bootstrap");
       await navigate("/login");
     } else if (b.dataset.action === "add-bundle-part") {

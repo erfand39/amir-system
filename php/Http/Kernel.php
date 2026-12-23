@@ -17,8 +17,7 @@ function run_http(): void
     try {
         $cfg = read_config();
         need(
-            amir_env("NODE_ENV") !== "production" ||
-                str_starts_with($cfg["origin"], "https://"),
+            !$cfg["production"] || Operations::validOrigin($cfg["origin"]),
             "Production requires an HTTPS APP_URL.",
             503,
         );
@@ -31,7 +30,8 @@ function run_http(): void
         $shop = new Shop($db, $cfg);
         $shop->init();
         $shop->rate("http-ip:" . ($_SERVER["REMOTE_ADDR"] ?? "unknown"), 600, 1);
-        if (!$cfg["maintenance_cron"]) {
+        // A missed scheduler must not strand expired reservations indefinitely.
+        if (!$cfg["maintenance_cron"] || !$shop->maintenanceFresh()) {
             $shop->expire();
         }
         $api = new API($shop);
@@ -44,7 +44,7 @@ function run_http(): void
         }
         if ($path === "/robots.txt") {
             header("Content-Type: text/plain; charset=utf-8");
-            echo "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /setup\nDisallow: /profile\nDisallow: /cart\nDisallow: /order/\nDisallow: /invoice/\nDisallow: /login\nDisallow: /register\n";
+            echo "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /ops/\nDisallow: /payment/\nDisallow: /admin\nDisallow: /setup\nDisallow: /profile\nDisallow: /cart\nDisallow: /order/\nDisallow: /invoice/\nDisallow: /login\nDisallow: /register\n";
             if ($cfg["origin"]) {
                 echo "Sitemap: " . $cfg["origin"] . "/sitemap.xml\n";
             }
@@ -96,15 +96,24 @@ function run_http(): void
             $result = ["ok" => true];
         } elseif ($path === "/payment/callback") {
             need($method === "GET", "روش درخواست مجاز نیست.", 405);
-            $result = $api->payment->verify(
-                (string) ($_GET["Authority"] ?? ""),
-                (string) ($_GET["Status"] ?? ""),
-            );
+            header("Referrer-Policy: no-referrer");
+            try {
+                $result = $api->payment->callback(
+                    is_string($_GET["Authority"] ?? null) ? $_GET["Authority"] : "",
+                    is_string($_GET["Status"] ?? null) ? $_GET["Status"] : "",
+                );
+            } catch (HttpError $e) {
+                if (!in_array($e->status, [400, 404], true)) throw $e;
+                header("Content-Type: text/html; charset=utf-8");
+                http_response_code($e->status);
+                echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>پیگیری پرداخت</title><main><h1>پرداخت قابل بررسی نیست</h1><p>اگر مبلغی از حسابتان کسر شده، پیش از پرداخت دوباره با فروشگاه تماس بگیرید.</p><a href="/profile">سفارش‌های من</a> · <a href="/contact">پشتیبانی</a></main></html>';
+                return;
+            }
             header(
                 "Location: /order/" .
                     rawurlencode($result["order_id"]) .
                     "?payment=" .
-                    ($result["paid"] ? "verified" : "unverified"),
+                    (!empty($result["retry_check"]) ? "check" : ($result["paid"] ? "verified" : "unverified")),
                 true,
                 303,
             );

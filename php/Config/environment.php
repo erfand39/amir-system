@@ -27,6 +27,7 @@ function read_config(): array
     $root = dirname(__DIR__, 2);
     return [
         "root" => $root,
+        "production" => amir_env("NODE_ENV") === "production",
         "web_jobs" => amir_env("AMIR_WEB_JOBS") === "true",
         "job_key" => amir_env("AMIR_JOB_KEY") ?: "",
         "ops_dir" => trim(amir_env("AMIR_OPS_DIR") ?: ""),

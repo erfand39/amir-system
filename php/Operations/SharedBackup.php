@@ -33,12 +33,20 @@ final class SharedBackup
                 if (is_file($file)) unlink($file);
             }
         }
-        self::replicate($target);
-        self::replicate("$target.sha256");
+        // Local retention must also run during a prolonged remote outage.
         foreach (glob("$dir/$prefix*.sql.gz") ?: [] as $old) {
             if (preg_match('/^' . preg_quote($prefix, '/') . '\d{8}T\d{6}Z\.sql\.gz$/D', basename($old))
                 && is_file("$old.sha256") && $old !== $target && filemtime($old) < time() - 14 * 86400) {
                 if (!unlink($old) || !unlink("$old.sha256")) throw new RuntimeException("Rotation failed");
+            }
+        }
+        if (Operations::remoteConfigured()) {
+            self::replicate($target);
+            self::replicate("$target.sha256");
+            // Mark only after both files have been accepted by the configured destination.
+            $marker = Operations::replicaMarker($name);
+            if (file_put_contents("$dir/$db.replicated", $marker) !== strlen($marker)) {
+                throw new RuntimeException("Cannot record remote backup");
             }
         }
     }
@@ -103,7 +111,6 @@ final class SharedBackup
     {
         $url = rtrim(amir_env("AMIR_BACKUP_PUT_URL") ?: "", "/");
         $token = amir_env("AMIR_BACKUP_PUT_TOKEN") ?: "";
-        if ($url === "" && $token === "") return;
         if (!preg_match('~^https://[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._/-]*)?$~iD', $url)
             || !preg_match('/^[!-~]+$/D', $token)) throw new RuntimeException("Invalid storage configuration");
         $stream = fopen($path, "rb");

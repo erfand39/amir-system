@@ -62,6 +62,15 @@ $d = [
 ];
 // The quote and the final reservation must use the same checkout rules.
 $settings = fn($values) => $call("PUT", "admin/settings", $values, $owner);
+$before = $shop->cfg;
+$shop->cfg["production"] = true;
+$shop->cfg["sandbox"] = true;
+$shop->cfg["origin"] = "https://shop.test";
+check(!CheckoutPolicy::online($shop->cfg), "Production cannot use the payment sandbox");
+check(rejects(409, fn() => $settings(["checkout_paused" => false, "cod_enabled" => false, "transfer_enabled" => false])), "Opening with no working payment method is blocked");
+check(rejects(409, fn() => $settings(["checkout_paused" => false, "cod_enabled" => true, "cod_max_total" => 100, "transfer_enabled" => false])), "Capped COD requires an alternative");
+check(rejects(400, fn() => $settings(["cod_enabled" => "false"])), "Reject ambiguous payment flags");
+$shop->cfg = $before;
 $quoteForCart = fn() => $call("POST", "cart/quote", $d, $buyer);
 $original = $shop->setting("store");
 $subtotal = $quoteForCart()["subtotal"];
@@ -227,6 +236,15 @@ check(rejects(409, fn() => $declined->request($online["id"], $buyer)) &&
     $db->get("SELECT status FROM payments WHERE order_id=?", [$online["id"]])["status"] === "failed",
     "Definitive gateway refusal can be retried");
 $payment->request($online["id"], $buyer);
+$offline = new Payment($shop, fn() => throw new HttpError("timeout", 502));
+$return = $offline->callback("ONLINE-AUTH-WORKFLOW1", "OK");
+check(!$return["paid"] && $return["retry_check"] && $return["order_id"] === $online["id"], "Gateway timeout allows safe recheck");
+check(!$offline->callback("ONLINE-AUTH-WORKFLOW1", "NOK")["paid"], "Cancelled checkout never marks an order paid");
+$invalid = new Payment($shop, fn() => ["code" => "100broken", "ref_id" => "ref"]);
+check(rejects(409, fn() => $invalid->verify("ONLINE-AUTH-WORKFLOW1", "OK")), "Malformed gateway status rejected");
+$invalid = new Payment($shop, fn() => ["code" => 100, "ref_id" => ["bad"]]);
+check(rejects(409, fn() => $invalid->verify("ONLINE-AUTH-WORKFLOW1", "OK")), "Invalid transaction reference rejected");
+check($shop->order($online["id"], $buyer)["can_recheck_online"], "Failed callback leaves pending order recheckable");
 $db->run("UPDATE orders SET expires_at=? WHERE id=?", [later(-1), $online["id"]]);
 $checked = $payment->recheck($online["id"], $buyer);
 $payment->verify("ONLINE-AUTH-WORKFLOW1", "OK");

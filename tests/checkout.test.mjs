@@ -45,3 +45,21 @@ test("a paused checkout has a specific notice instead of a payment error", () =>
   assert.match(html, /موقتاً متوقف/);
   assert.doesNotMatch(html, /step=delivery|روش پرداختی در دسترس نیست/);
 });
+
+import { launchSummary, paymentFollowup, maintenanceInfo } from "../src/js/checkout.js";
+
+test("launch summary distinguishes paused orders from missing configuration", () => {
+  const health = {integrity_ok:true, pending_payment_reviews:0, unknown_payments:0,
+    deployment_checks:[{id:"orders_open",status:"warn"},{id:"backup",status:"pass"}]};
+  assert.match(launchSummary(health), /بررسی‌های خودکار انجام شد/);
+  health.deployment_checks.push({id:"remote_backup",status:"warn",label:"ارسال بکاپ"});
+  assert.match(launchSummary(health), /ارسال بکاپ/);
+  assert.match(maintenanceInfo({maintenance_cron:true,maintenance_fallback:true}), /زمان‌بند را بررسی کنید/);
+});
+
+test("payment return hints never override server-side confirmation", () => {
+  const order = {payment_method:"online",payment_status:"unpaid"};
+  assert.match(paymentFollowup(order, "?payment=check"), /استعلام/);
+  assert.equal(paymentFollowup(order, "?payment=verified"), "");
+  assert.equal(paymentFollowup({...order, payment_status:"paid"}, "?payment=check"), "");
+});

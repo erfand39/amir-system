@@ -20,6 +20,13 @@ final class CheckoutPolicy
         ];
     }
 
+    public static function online(array $cfg): bool
+    {
+        return !empty($cfg["merchant"]) && !empty($cfg["origin"])
+            && (empty($cfg["production"]) || (empty($cfg["sandbox"])
+                && Operations::validOrigin($cfg["origin"]) && extension_loaded("curl")));
+    }
+
     public static function methods(array $store, array $cfg, ?int $total = null): array
     {
         if (!empty($store["checkout_paused"])) {
@@ -27,7 +34,7 @@ final class CheckoutPolicy
         }
         $limit = (int) ($store["cod_max_total"] ?? 0);
         return [
-            "online" => (bool) $cfg["merchant"] && (bool) $cfg["origin"],
+            "online" => self::online($cfg),
             "cod" => (bool) $store["cod_enabled"] && (!$limit || $total === null || $total <= $limit),
             "transfer" => (bool) $store["transfer_enabled"] && trim($store["transfer_instructions"] ?? "") !== "",
         ];

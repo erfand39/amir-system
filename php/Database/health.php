@@ -37,7 +37,7 @@ function health_report(Shop $shop): array
         );
         $cfg = $shop->cfg;
         $lastRun = $shop->setting("maintenance_last_success", null);
-        $cronRecent = is_string($lastRun) && $lastRun >= later(-900) && $lastRun <= dt();
+        $cronRecent = $shop->maintenanceFresh();
         // Check configuration independently of an intentional pause in new sales.
         $methods = CheckoutPolicy::methods(["checkout_paused" => false] + $store, $cfg);
         $sms = $shop->sms->health();
@@ -49,7 +49,7 @@ function health_report(Shop $shop): array
             [
                 "https",
                 "آدرس اصلی HTTPS",
-                str_starts_with($cfg["origin"], "https://"),
+                Operations::validOrigin($cfg["origin"]),
             ],
             ["secure_cookie", "کوکی امن فعال", $cfg["secure"]],
             [
@@ -75,11 +75,25 @@ function health_report(Shop $shop): array
                 !$methods["cod"] || empty($store["cod_max_total"]) || $methods["online"] || $methods["transfer"]],
             ["transfer", "راهنمای واریز برای روش بانکی فعال", !$store["transfer_enabled"] || $methods["transfer"]],
             ["gateway_origin", "تنظیم نشانی بازگشت درگاه", !$cfg["merchant"] || (bool) $cfg["origin"]],
-            ["gateway_mode", "درگاه فعال خارج از حالت آزمایشی", !$methods["online"] || !$cfg["sandbox"]],
-            ["gateway_curl", "دسترسی درگاه فعال به افزونه cURL", !$methods["online"] || extension_loaded("curl")],
+            ["gateway_mode", "درگاه فعال خارج از حالت آزمایشی", !$cfg["merchant"] || !$cfg["sandbox"]],
+            ["gateway_curl", "دسترسی درگاه فعال به افزونه cURL", !$cfg["merchant"] || extension_loaded("curl")],
             ["maintenance", "اجرای موفق نگهداری در ۱۵ دقیقهٔ اخیر در صورت فعال بودن کرون",
                 !$cfg["maintenance_cron"] || $cronRecent],
         ];
+        $env = $cfg["root"] . "/.env";
+        $deployment[] = ["config_permissions", "دسترسی فایل تنظیمات فقط برای مالک",
+            !is_file($env) || (fileperms($env) & 0077) === 0];
+        if ($cfg["web_jobs"]) {
+            $deployment[] = ["web_schedule", "فعال بودن زمان‌بندی نگهداری روی هاست", $cfg["maintenance_cron"]];
+            $deployment[] = ["web_key", "قالب معتبر و مستقل کلید زمان‌بندی",
+                preg_match('/^[a-f0-9]{64}$/D', $cfg["job_key"]) &&
+                !in_array($cfg["job_key"], [$cfg["setup_token"], $cfg["sms"]["secret"], $cfg["sms"]["token"]], true)];
+            $deployment[] = ["web_backup", "افزونه فشرده‌سازی و دسترسی نوشتن در پوشه خصوصی",
+                extension_loaded("zlib") && $ops["configured"] && is_writable($cfg["ops_dir"])];
+            if (Operations::remoteConfigured()) {
+                $deployment[] = ["remote_backup", "ارسال بکاپ آخر و فایل صحت‌سنجی به فضای مستقل", $ops["replicated"]];
+            }
+        }
         $deployment[] = ["business_hours", "تکمیل ساعت پاسخ‌گویی فروشگاه", !empty($store["hours"])];
         $deployment[] = ["installation", "تکمیل شرایط نصب در صورت ارائهٔ خدمات",
             !empty($store["installation_terms"]) || !$db->get("SELECT id FROM services WHERE active=1 LIMIT 1")];
@@ -102,6 +116,8 @@ function health_report(Shop $shop): array
             "recent_errors" => $shop->setting("recent_errors"),
             "maintenance_last_success" => $lastRun,
             "maintenance_cron" => $cfg["maintenance_cron"],
+            "maintenance_fallback" => $cfg["maintenance_cron"] && !$cronRecent,
+            "web_jobs" => $cfg["web_jobs"],
             "sms" => $sms,
             "database" => $db->driver,
             "schema_version" => $shop->setting("schema_version"),
@@ -121,7 +137,10 @@ function health_report(Shop $shop): array
                 "SELECT COUNT(*) n FROM orders WHERE status='payment_review'",
             )["n"],
             "unknown_payments" => (int) $db->get(
-                "SELECT COUNT(*) n FROM payments WHERE status IN ('requesting','unknown')",
+                "SELECT COUNT(*) n FROM orders o WHERE o.payment_status='unpaid' AND EXISTS (
+                    SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.authority IS NULL
+                    AND (p.status='unknown' OR (p.status='requesting' AND p.updated_at<=?)))",
+                [later(-120)],
             )["n"],
             "checked_at" => gmdate("Y-m-d\TH:i:s\Z"),
             "notice" =>

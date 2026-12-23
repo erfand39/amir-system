@@ -32,7 +32,8 @@ trait StoreSettings
             }
             foreach (["cod_enabled", "transfer_enabled"] as $k) {
                 if (isset($d[$k])) {
-                    $out[$k] = (bool) $d[$k];
+                    need(is_bool($d[$k]), "وضعیت روش پرداخت معتبر نیست.");
+                    $out[$k] = $d[$k];
                 }
             }
             if (array_key_exists("checkout_paused", $d)) {
@@ -69,6 +70,16 @@ trait StoreSettings
             }
             if (array_key_exists("latitude", $d) || array_key_exists("longitude", $d)) {
                 need(isset($out["latitude"]) === isset($out["longitude"]), "عرض و طول جغرافیایی را با هم وارد کنید.");
+            }
+            $checkoutEdit = array_intersect(array_keys($d), [
+                "checkout_paused", "cod_enabled", "cod_max_total", "transfer_enabled", "transfer_instructions",
+            ]);
+            if ($checkoutEdit && !empty($this->shop->cfg["production"]) && empty($out["checkout_paused"])) {
+                $methods = CheckoutPolicy::methods($out, $this->shop->cfg);
+                need(in_array(true, $methods, true),
+                    "پیش از باز کردن سفارش‌گیری یک روش پرداخت فعال کنید یا ثبت سفارش را متوقف نگه دارید.", 409);
+                need(!$methods["cod"] || empty($out["cod_max_total"]) || $methods["transfer"] || $methods["online"],
+                    "برای مبلغ بالاتر از سقف پرداخت در محل، روش پرداخت دیگری فعال کنید یا سقف را بردارید.", 409);
             }
             $this->shop->settingSave("store", $out);
             if ($out["currency_rate"] !== $old["currency_rate"]) {
