@@ -43,7 +43,7 @@ function health_report(Shop $shop): array
         $sms = $shop->sms->health();
         $smsRun = $shop->setting("sms_last_success", null);
         $sms["last_run"] = $smsRun;
-        $ops = Operations::summary($cfg["ops_dir"], getenv("DB_NAME") ?: "", $cfg["origin"]);
+        $ops = Operations::summary($cfg["ops_dir"], amir_env("DB_NAME") ?: "", $cfg["origin"]);
         $deployment = [
             ["database", "دیتابیس سرویس روی MySQL", $db->driver === "mysql"],
             [
@@ -55,7 +55,7 @@ function health_report(Shop $shop): array
             [
                 "production",
                 "حالت تولید فعال",
-                getenv("NODE_ENV") === "production",
+                amir_env("NODE_ENV") === "production",
             ],
             ["admin", "مدیر اصلی فعال ساخته شده", $admin],
             [

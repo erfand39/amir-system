@@ -17,27 +17,27 @@ final class DB
         $dsn =
             $this->driver === "sqlite"
                 ? "sqlite:" .
-                    (getenv("SQLITE_PATH") ?:
+                    (amir_env("SQLITE_PATH") ?:
                         $config["root"] . "/data/shop.sqlite")
                 : "mysql:host=" .
-                    (getenv("DB_HOST") ?: "127.0.0.1") .
+                    (amir_env("DB_HOST") ?: "127.0.0.1") .
                     ";port=" .
-                    (getenv("DB_PORT") ?: "3306") .
+                    (amir_env("DB_PORT") ?: "3306") .
                     ";dbname=" .
-                    getenv("DB_NAME") .
+                    amir_env("DB_NAME") .
                     ";charset=utf8mb4";
         $this->pdo = new PDO(
             $dsn,
-            getenv("DB_USER") ?: null,
-            getenv("DB_PASSWORD") ?: null,
+            amir_env("DB_USER") ?: null,
+            amir_env("DB_PASSWORD") ?: null,
             [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_EMULATE_PREPARES => false,
             ] +
-                ($this->driver === "mysql" && getenv("DB_SSL_CA")
+                ($this->driver === "mysql" && amir_env("DB_SSL_CA")
                     ? [
-                        PDO::MYSQL_ATTR_SSL_CA => getenv("DB_SSL_CA"),
+                        PDO::MYSQL_ATTR_SSL_CA => amir_env("DB_SSL_CA"),
                         PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => true,
                     ]
                     : []),

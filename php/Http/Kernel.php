@@ -17,7 +17,7 @@ function run_http(): void
     try {
         $cfg = read_config();
         need(
-            getenv("NODE_ENV") !== "production" ||
+            amir_env("NODE_ENV") !== "production" ||
                 str_starts_with($cfg["origin"], "https://"),
             "Production requires an HTTPS APP_URL.",
             503,

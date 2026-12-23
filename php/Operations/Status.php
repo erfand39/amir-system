@@ -8,6 +8,10 @@ final class Operations
         if ($path === "" || !str_starts_with($path, "/")) return null;
         $dir = realpath($path);
         $root = dirname(__DIR__, 2);
+        if (!empty($_SERVER["DOCUMENT_ROOT"])) {
+            $public = realpath($_SERVER["DOCUMENT_ROOT"]);
+            if (!$public || str_starts_with($dir . "/", rtrim($public, "/") . "/")) return null;
+        }
         if (!$dir || !is_dir($dir) || str_starts_with($dir . "/", $root . "/")
             || !is_readable($dir) || (fileperms($dir) & 0777) !== 0700) return null;
         return $dir;

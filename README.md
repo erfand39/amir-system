@@ -152,6 +152,7 @@ flowchart TD
 | تنظیم هویت، پشتیبان‌گیری، پایش و انتشار | [راهنمای عملیات فروشگاه](docs/OPERATIONS.fa.md) |
 | راه‌اندازی سفارش‌گیری | [تنظیمات ارسال، پرداخت و بررسی پیش از افتتاح](docs/LAUNCH.fa.md) |
 | توسعهٔ محلی و ساخت رابط | [ساختار پوشه‌ها و دستورهای توسعه](docs/DEVELOPMENT.fa.md) |
+| لیموهاست بدون SSH یا PHP CLI | [بسته نصب و زمان‌بندی HTTPS](docs/LIMOO.fa.md) |
 | نصب روی هاست یا مهاجرت اطلاعات | [راهنمای cPanel](INSTALL-CPANEL.fa.md) |
 | مرور تغییرات نسخه | [تاریخچهٔ شاخهٔ اصلی](https://github.com/erfand39/amir-system/commits/main/) |
 | بررسی ساختار و یکپارچگی | [اسکریپت بررسی سلامت](database/03_health.sql) · [سورس آزمون‌ها](tests/) |

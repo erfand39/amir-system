@@ -1,7 +1,8 @@
 <?php
 // Apache public DocumentRoot entry. Also apply headers without mod_headers.
 ini_set('display_errors', '0');
-require_once dirname(__DIR__) . '/php/core.php';
+$appRoot = dirname(__DIR__);
+require_once $appRoot . '/php/core.php';
 $pageConfig = read_config();
 header("X-Content-Type-Options: nosniff");
 header("X-Frame-Options: DENY");
@@ -10,6 +11,11 @@ header("Permissions-Policy: camera=(), microphone=(), geolocation=()");
 header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
 if ($pageConfig['secure']) header("Strict-Transport-Security: max-age=31536000; includeSubDomains");
 $path = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH) ?: "/";
+if (str_starts_with($path, "/ops/run/")) {
+    require_once $appRoot . "/php/Operations/WebJobs.php";
+    WebJobs::handle($pageConfig, substr($path, strlen("/ops/run/")));
+    return;
+}
 if (
     str_starts_with($path, "/api/") ||
     in_array(
@@ -18,7 +24,7 @@ if (
         true,
     )
 ) {
-    require dirname(__DIR__) . "/php/Http/Kernel.php";
+    require $appRoot . "/php/Http/Kernel.php";
     run_http();
     return;
 }
@@ -52,7 +58,7 @@ if (preg_match('#^/(admin|profile|cart|order|invoice|setup|login|register)(/|$)#
     $html = str_replace("</head>", '<meta name="robots" content="noindex,nofollow"></head>', $html);
 } elseif ($known) {
     try {
-        require_once dirname(__DIR__) . "/php/Storefront/Metadata.php";
+        require_once $appRoot . "/php/Storefront/Metadata.php";
         $shop = new Shop(new DB($pageConfig), $pageConfig);
         $shop->init();
         $html = Metadata::render($shop, rtrim($path, "/") ?: "/", $html);

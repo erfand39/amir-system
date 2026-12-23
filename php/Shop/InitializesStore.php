@@ -6,7 +6,7 @@ trait InitializesStore
     public function init(): void
     {
         // Bootstrap is explicit and CLI-only. Normal requests require imported SQL.
-        $bootstrap = PHP_SAPI === 'cli' && getenv('AMIR_ALLOW_BOOTSTRAP') === 'true';
+        $bootstrap = PHP_SAPI === 'cli' && amir_env('AMIR_ALLOW_BOOTSTRAP') === 'true';
         try {
             $exists = $this->db->get("SELECT value FROM settings WHERE id=?", ["schema_version"]);
         } catch (PDOException $e) {

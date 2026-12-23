@@ -1,44 +1,53 @@
 <?php
 declare(strict_types=1);
 
-function read_config(): array
+// Some shared hosts disable putenv. Keep .env values request-local, with
+// process settings taking precedence for CLI, containers and tests.
+function amir_env(string $key): string|false
 {
-    $root = dirname(__DIR__, 2);
-    if (is_file($root . "/.env")) {
-        foreach (file($root . "/.env", FILE_IGNORE_NEW_LINES) as $line) {
-            if (
-                preg_match(
-                    '/^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*)\s*$/',
-                    $line,
-                    $m,
-                ) &&
-                getenv($m[1]) === false
-            ) {
-                putenv($m[1] . "=" . trim($m[2], "\"'"));
+    $value = getenv($key);
+    if ($value !== false) return $value;
+    static $values = null;
+    if ($values === null) {
+        $values = [];
+        $path = dirname(__DIR__, 2) . "/.env";
+        if (is_file($path)) {
+            foreach (file($path, FILE_IGNORE_NEW_LINES) as $line) {
+                if (preg_match('/^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*)$/', $line, $m)) {
+                    $values[$m[1]] ??= trim($m[2], "\"'");
+                }
             }
         }
     }
+    return $values[$key] ?? false;
+}
+
+function read_config(): array
+{
+    $root = dirname(__DIR__, 2);
     return [
         "root" => $root,
-        "ops_dir" => trim(getenv("AMIR_OPS_DIR") ?: ""),
+        "web_jobs" => amir_env("AMIR_WEB_JOBS") === "true",
+        "job_key" => amir_env("AMIR_JOB_KEY") ?: "",
+        "ops_dir" => trim(amir_env("AMIR_OPS_DIR") ?: ""),
         "sms" => [
-            "auth" => getenv("SMS_AUTH_ENABLED") === "true",
-            "orders" => getenv("SMS_ORDERS_ENABLED") === "true",
-            "url" => trim(getenv("SMS_GATEWAY_URL") ?: ""),
-            "token" => getenv("SMS_GATEWAY_TOKEN") ?: "",
-            "sender" => getenv("SMS_SENDER") ?: "",
-            "secret" => getenv("SMS_OTP_SECRET") ?: "",
+            "auth" => amir_env("SMS_AUTH_ENABLED") === "true",
+            "orders" => amir_env("SMS_ORDERS_ENABLED") === "true",
+            "url" => trim(amir_env("SMS_GATEWAY_URL") ?: ""),
+            "token" => amir_env("SMS_GATEWAY_TOKEN") ?: "",
+            "sender" => amir_env("SMS_SENDER") ?: "",
+            "secret" => amir_env("SMS_OTP_SECRET") ?: "",
         ],
-        "driver" => getenv("DB_DRIVER") ?: "mysql",
-        "origin" => rtrim(getenv("APP_URL") ?: "", "/"),
-        "merchant" => getenv("ZARINPAL_MERCHANT_ID") ?: "",
-        "sandbox" => getenv("ZARINPAL_SANDBOX") === "true",
-        "setup_token" => getenv("SETUP_TOKEN") ?: "",
-        "session_hours" => (int) (getenv("SESSION_HOURS") ?: 24),
-        "idle_minutes" => (int) (getenv("SESSION_IDLE_MINUTES") ?: 60),
-        "maintenance_cron" => getenv("AMIR_MAINTENANCE_CRON") === "true",
+        "driver" => amir_env("DB_DRIVER") ?: "mysql",
+        "origin" => rtrim(amir_env("APP_URL") ?: "", "/"),
+        "merchant" => amir_env("ZARINPAL_MERCHANT_ID") ?: "",
+        "sandbox" => amir_env("ZARINPAL_SANDBOX") === "true",
+        "setup_token" => amir_env("SETUP_TOKEN") ?: "",
+        "session_hours" => (int) (amir_env("SESSION_HOURS") ?: 24),
+        "idle_minutes" => (int) (amir_env("SESSION_IDLE_MINUTES") ?: 60),
+        "maintenance_cron" => amir_env("AMIR_MAINTENANCE_CRON") === "true",
         "secure" =>
-            getenv("COOKIE_SECURE") === "true" ||
-            getenv("NODE_ENV") === "production",
+            amir_env("COOKIE_SECURE") === "true" ||
+            amir_env("NODE_ENV") === "production",
     ];
 }
