@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { preferences, readList } from "../src/js/preferences.js";
 import { productMedia, imageURL } from "../src/js/components.js";
-import { imageVariants } from "../src/js/media-map.js";
 
 test("cart reads use the latest value when browser storage is full", (t) => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
@@ -24,14 +23,14 @@ test("cart reads use the latest value when browser storage is full", (t) => {
   assert.deepEqual(readList("cart"), []);
 });
 
-test("product images have a fallback, escaped alt text and valid variants", () => {
+test("product images have a fallback, escaped alt text and support merchant images", () => {
   assert.equal(imageURL(null), "/images/placeholder.svg");
   assert.match(productMedia(null, 'A & "B"'), /alt="A &amp; &quot;B&quot;"/);
-  for (const [original, sizes] of Object.entries(imageVariants)) {
-    for (const url of [original, ...Object.values(sizes)]) {
-      assert.ok(existsSync("public" + url), url);
-    }
-  }
+  assert.ok(existsSync("public" + imageURL(null)));
+  const src = "/images/products/new-item.webp";
+  assert.equal(imageURL(src), src);
+  assert.ok(productMedia(src, "New").includes(`src="${src}"`));
+  assert.match(productMedia("https://shop.test/x?a=1&b=2", "New"), /a=1&amp;b=2/);
 });
 
 test("all service worker install assets are present", () => {

@@ -23,6 +23,8 @@ $shop = new Shop($db, $cfg, function ($message) use (&$sent, &$accept) {
     return $accept;
 });
 $shop->init();
+require __DIR__ . "/catalog-fixture.php";
+createFixtureProducts($shop);
 $api = new API($shop);
 $checks = 0;
 function check(bool $ok, string $label): void

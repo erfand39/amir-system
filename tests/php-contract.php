@@ -22,6 +22,8 @@ $cfg["origin"] = "http://localhost";
 $db = new DB($cfg);
 $s = new Shop($db, $cfg);
 $s->init();
+require __DIR__ . "/catalog-fixture.php";
+createFixtureProducts($s, 9);
 $api = new API($s);
 $homeSession = $s->newSession();
 $home = $api->handle("GET", "bootstrap", [], ["home" => "1"], $homeSession);
@@ -53,8 +55,8 @@ function denied(callable $fn, int $status = 400): void
     throw new RuntimeException("Expected rejection");
 }
 check(
-    (int) $db->get("SELECT COUNT(*) n FROM products")["n"] === 128,
-    "128 catalog products seeded",
+    (int) $db->get("SELECT COUNT(*) n FROM products")["n"] === 9,
+    "only test fixtures present",
 );
 check(count(($db->driver === "sqlite" ? $db->all("PRAGMA foreign_key_check") : [])) === 0, "foreign keys valid");
 $item = $db->get("SELECT * FROM products WHERE active=1 AND price_toman>0 LIMIT 1");
@@ -68,7 +70,7 @@ $filters = [
 $matches = $s->products($filters);
 check(in_array($item["id"], array_column($matches["items"], "id"), true), "combined filters include exact price");
 check($s->products(["max" => "0"])["total"] === $s->products(["max" => "۰"])["total"], "zero price works in both scripts");
-check($s->products(["max" => "0"])["total"] < 128, "zero upper price bound is applied");
+check($s->products(["max" => "0"])["total"] === 0, "zero upper price bound is applied");
 $first = $s->products(["sort" => "rating", "limit" => 2])["items"];
 $second = $s->products(["sort" => "rating", "limit" => 1, "page" => 2])["items"];
 check($first[1]["id"] === $second[0]["id"], "stable ordering across pages");

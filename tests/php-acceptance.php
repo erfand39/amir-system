@@ -123,6 +123,9 @@ $service = $adminCall("services", [
 $adminCall(
     "settings",
     [
+        "cod_enabled" => true,
+        "checkout_paused" => false,
+        "shipping_mode" => "threshold",
         "shipping_fee" => 100000,
         "free_shipping_from" => 3000000,
         "installation_free_from" => 10000000,

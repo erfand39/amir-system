@@ -2,7 +2,10 @@
 declare(strict_types=1);
 require dirname(__DIR__) . '/php/api.php';
 putenv('DB_DRIVER=sqlite');putenv('SQLITE_PATH=:memory:');putenv('AMIR_ALLOW_BOOTSTRAP=true');
-$cfg=read_config();$db=new DB($cfg);$s=new Shop($db,$cfg);$s->init();$api=new API($s);$passed=0;
+$cfg=read_config();$db=new DB($cfg);$s=new Shop($db,$cfg);$s->init();
+require __DIR__ . "/catalog-fixture.php";
+createFixtureProducts($s);
+$api=new API($s);$passed=0;
 function yes($v,$name){global $passed;if(!$v)throw new RuntimeException($name);$passed++;echo "PASS: $name\n";}
 function fails($fn,$status=400){try{$fn();}catch(HttpError $e){yes($e->status===$status,'reject '.$status);return;}throw new RuntimeException('Unexpected acceptance');}
 foreach([null,true,false,[],new stdClass(),'',' '] as $value) fails(fn()=>integer_value($value));

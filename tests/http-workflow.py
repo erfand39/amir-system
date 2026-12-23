@@ -32,6 +32,7 @@ with tempfile.TemporaryDirectory(prefix="amir-workflow-") as temp:
 $cfg=read_config();$s=new Shop(new DB($cfg),$cfg);$s->init();
 $u=$s->register(['name'=>'HTTP Owner','phone'=>'09110000001','password'=>'Workflow-HTTP-Password'], 'admin');
 $session=$s->newSession($u['id']);$admin=new Admin($s);
+$admin->settings(["cod_enabled"=>true, "checkout_paused"=>false],$session);
 foreach ([1,2] as $qty) {
     $p=$admin->save('products',['title'=>'HTTP Test Product '.$qty, 'slug'=>'http-qa-'.$qty,
         'category_id'=>'cat-speakers','brand_id'=>'brand-pioneer','price_toman'=>1000000,

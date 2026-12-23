@@ -25,6 +25,8 @@ $cfg = read_config();
 $db = new DB($cfg);
 $s = new Shop($db, $cfg);
 $s->init();
+require __DIR__ . "/catalog-fixture.php";
+createFixtureProducts($s);
 $passed = 0;
 function verify_health(bool $condition, string $label): void
 {

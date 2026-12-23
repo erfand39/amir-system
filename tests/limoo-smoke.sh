@@ -16,6 +16,9 @@ unzip -q "$archive" -d "$tmp"
 cd "$tmp"
 test ! -f amir-private/.env && test ! -f public_html/.env
 test ! -f amir-private/database/02_catalog.sql
+test ! -f amir-private/database/catalog-seed.json
+test ! -d public_html/images/products
+test ! -d amir-private/tests
 docker network create --internal "$prefix" >/dev/null
 docker run -d --name "$prefix-db" --network "$prefix" --network-alias db \
   -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 -e MARIADB_DATABASE=amir_test_limoo \
@@ -92,6 +95,12 @@ for i in {1..60}; do
   sleep 1
 done
 cat amir-private/database/{01_schema,02_empty_store}.sql | sql amir_test_limoo
+for table in products product_vehicles bundle_items bundles stock_movements shipping_weights orders; do
+  test "$(sql amir_test_limoo -e "SELECT COUNT(*) FROM $table")" = 0
+done
+for table in categories brands vehicles; do
+  test "$(sql amir_test_limoo -e "SELECT COUNT(*) FROM $table")" -gt 0
+done
 sql amir_test_limoo <<'EOF'
 INSERT INTO settings VALUES ('fixture',JSON_QUOTE(CONCAT('امیر 🎧',CHAR(39,10,92,34))));
 EOF

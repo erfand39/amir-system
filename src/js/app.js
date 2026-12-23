@@ -172,6 +172,9 @@ function productCard(p) {
 }
 const categoryIcons = { amps: "sliders", headunits: "radio", subwoofers: "woofer", wiring: "cable",
   damping: "layers", dsp: "pulse", packages: "box" };
+function emptyCatalog() {
+  return empty("در حال آماده‌سازی محصولات هستیم", "برای اطلاع از موجودی و قیمت با فروشگاه تماس بگیرید.", "/contact", "تماس با فروشگاه");
+}
 async function home() {
   const { products, articles, bundles } = boot.home || (await api("home"));
   delete boot.home;
@@ -198,19 +201,24 @@ async function home() {
     )
     .join(
       "",
-    )}</section><section class="section"><div class="section-head"><div><h2>دسته‌بندی تجهیزات</h2></div><a href="/category" class="text-link">همه محصولات ${icon("arrow")}</a></div><div class="categories">${boot.categories.map((c) => `<a class="cat" href="/category/${encodeURIComponent(c.slug)}"><span class="cat-icon">${icon(categoryIcons[c.slug] || "speaker")}</span>${esc(c.title.split("(")[0].trim())}</a>`).join("")}</div></section><section class="section"><div class="section-head"><div><span class="eyebrow">انتخاب‌های فروشگاه</span><h2>تجهیزات برای صدای دلخواه شما</h2></div><a class="text-link" href="/category">مشاهده همه ${icon("arrow")}</a></div><div class="product-grid">${products.items.map(productCard).join("")}</div></section><section class="section split-banner"><div><span class="eyebrow">خودرو و بودجه شما</span><h2>انتخاب سیستم را ساده‌تر کنید</h2><p>بودجه و خودروی خود را مشخص کنید؛ پیشنهادها را همراه با محدودیت‌های فنی ببینید.</p></div><a href="/configurator" class="btn">شروع سیستم‌یاب ${icon("arrow")}</a></section>${bundles.length ? `<section class="section"><div class="section-head"><h2>پکیج‌های هماهنگ</h2></div><div class="article-grid">${bundles.map((b) => `<article class="card padded"><span class="eyebrow">پکیج آماده</span><h3>${esc(b.title)}</h3><p class="small">${esc(b.description)}</p><div class="price">${b.available ? money(b.price) : "فعلاً قابل سفارش نیست"}</div><button class="btn mt" ${!b.available ? "disabled" : ""} data-add="${esc(b.id)}" data-kind="bundle">افزودن پکیج</button></article>`).join("")}</div></section>` : ""}<section class="section"><div class="section-head"><h2>برندهای کاتالوگ</h2></div><div class="brand-strip">${boot.brands.map((b) => `<a href="/category?brand=${encodeURIComponent(b.id)}">${esc(b.title)}</a>`).join("")}</div></section><section class="section"><div class="section-head"><div><span class="eyebrow">بیشتر بدانید</span><h2>مجله انتخاب و نصب</h2></div><a class="text-link" href="/blog">همه مطالب ${icon("arrow")}</a></div><div class="article-grid">${articles
+    )}</section><section class="section"><div class="section-head"><div><h2>دسته‌بندی تجهیزات</h2></div><a href="/category" class="text-link">همه محصولات ${icon("arrow")}</a></div><div class="categories">${boot.categories.map((c) => `<a class="cat" href="/category/${encodeURIComponent(c.slug)}"><span class="cat-icon">${icon(categoryIcons[c.slug] || "speaker")}</span>${esc(c.title.split("(")[0].trim())}</a>`).join("")}</div></section>
+  ${products.items.length ? `<section class="section"><div class="section-head"><div><span class="eyebrow">انتخاب‌های فروشگاه</span><h2>تجهیزات برای صدای دلخواه شما</h2></div><a class="text-link" href="/category">مشاهده همه ${icon("arrow")}</a></div><div class="product-grid">${products.items.map(productCard).join("")}</div></section><section class="section split-banner"><div><span class="eyebrow">خودرو و بودجه شما</span><h2>انتخاب سیستم را ساده‌تر کنید</h2><p>بودجه و خودروی خود را مشخص کنید؛ پیشنهادها را همراه با محدودیت‌های فنی ببینید.</p></div><a href="/configurator" class="btn">شروع سیستم‌یاب ${icon("arrow")}</a></section>` : emptyCatalog()}
+  ${bundles.length ? `<section class="section"><div class="section-head"><h2>پکیج‌های هماهنگ</h2></div><div class="article-grid">${bundles.map((b) => `<article class="card padded"><span class="eyebrow">پکیج آماده</span><h3>${esc(b.title)}</h3><p class="small">${esc(b.description)}</p><div class="price">${b.available ? money(b.price) : "فعلاً قابل سفارش نیست"}</div><button class="btn mt" ${!b.available ? "disabled" : ""} data-add="${esc(b.id)}" data-kind="bundle">افزودن پکیج</button></article>`).join("")}</div></section>` : ""}
+  ${products.items.length && boot.brands.length ? `<section class="section"><div class="section-head"><h2>برندهای کاتالوگ</h2></div><div class="brand-strip">${boot.brands.map((b) => `<a href="/category?brand=${encodeURIComponent(b.id)}">${esc(b.title)}</a>`).join("")}</div></section>` : ""}
+  ${articles.length ? `<section class="section"><div class="section-head"><div><span class="eyebrow">بیشتر بدانید</span><h2>مجله انتخاب و نصب</h2></div><a class="text-link" href="/blog">همه مطالب ${icon("arrow")}</a></div><div class="article-grid">${articles
     .slice(0, 3)
     .map(
       (a, i) =>
         `<article class="card article-card"><div class="article-num">0${i + 1}</div><span class="eyebrow">${esc(a.category)}</span><h3 class="mt">${esc(a.title)}</h3><p>${esc(a.summary)}</p><a class="text-link" href="/article/${encodeURIComponent(a.slug)}">مطالعه راهنما ${icon("arrow")}</a></article>`,
     )
-    .join("")}</div></section>`;
+    .join("")}</div></section>` : ""}`;
 }
 async function catalog() {
   const params = new URLSearchParams(location.search);
   const path = decodeURIComponent(location.pathname).split("/");
   if (path[2]) params.set("cat", path[2]);
   const data = await api("products?" + params);
+  if (!data.total && !params.toString()) return head("فروشگاه تجهیزات صوتی") + emptyCatalog();
   const chosen = boot.categories.find(
     (c) => c.slug === params.get("cat") || c.id === params.get("cat"),
   );
@@ -273,7 +281,7 @@ async function productPage(key) {
   const actualReviews = await api(
     "reviews?product_id=" + encodeURIComponent(p.id),
   );
-  return `${head(p.category_name, "محصولات", "", "h2")}<section class="product-detail"><div class="gallery"><img id="main-product-img" width="640" height="640" decoding="async" fetchpriority="high" src="${esc(imageURL(p.image))}" alt="${esc(p.title)}"><div class="thumbs">${p.images.map((src) => `<button data-thumb="${esc(src)}" aria-label="نمایش تصویر محصول"><img width="80" height="80" loading="lazy" decoding="async" src="${esc(imageURL(src, 320))}" alt="نمای دیگر ${esc(p.title)}"></button>`).join("")}</div></div><div class="detail-info"><a class="product-brand" href="/category?brand=${encodeURIComponent(p.brand_id)}">${esc(p.brand_name)}</a><h1>${esc(p.title)}</h1>${p.reviews_count ? `<p class="rating">★ ${num(p.rating.toFixed(1))} از ${num(p.reviews_count)} دیدگاه</p>` : '<p class="small muted">هنوز دیدگاهی برای این محصول منتشر نشده است.</p>'}<table class="spec-table"><tbody>${Object.entries(
+  return `${head(p.category_name, "محصولات", "", "h2")}<section class="product-detail"><div class="gallery"><img id="main-product-img" width="640" height="640" decoding="async" fetchpriority="high" src="${esc(imageURL(p.image))}" alt="${esc(p.title)}"><div class="thumbs">${p.images.map((src) => `<button data-thumb="${esc(src)}" aria-label="نمایش تصویر محصول"><img width="80" height="80" loading="lazy" decoding="async" src="${esc(imageURL(src))}" alt="نمای دیگر ${esc(p.title)}"></button>`).join("")}</div></div><div class="detail-info"><a class="product-brand" href="/category?brand=${encodeURIComponent(p.brand_id)}">${esc(p.brand_name)}</a><h1>${esc(p.title)}</h1>${p.reviews_count ? `<p class="rating">★ ${num(p.rating.toFixed(1))} از ${num(p.reviews_count)} دیدگاه</p>` : '<p class="small muted">هنوز دیدگاهی برای این محصول منتشر نشده است.</p>'}<table class="spec-table"><tbody>${Object.entries(
     p.specs,
   )
     .slice(0, 5)
@@ -710,7 +718,10 @@ async function adminPage() {
       .join("");
     const inventoryLinks = adminKind === "stock_movements"
       ? '<div class="button-row mt"><a class="btn secondary small" href="/admin?section=products">موجودی کالاها</a><a class="btn secondary small" href="/admin?section=products&stock=low">موجودی کم</a><a class="btn secondary small" href="/admin?section=products&stock=out">ناموجودها</a></div>' : "";
-    content = `${inventoryLinks}${adminFilters(adminKind, params)}
+    const firstProduct = adminKind === "products" && !adminRows.length && params.size === 1
+      ? '<p class="notice">هنوز محصولی ثبت نشده است. برای ثبت اولین کالا روی «افزودن» بزنید. دسته‌بندی، برند، قیمت و موجودی را بررسی کنید و برای هر تصویر یک نشانی وارد کنید.</p>'
+      : "";
+    content = `${firstProduct}${inventoryLinks}${adminFilters(adminKind, params)}
       <div class="card"><div class="table-scroll"><table class="data${adminFilterOptions[adminKind] ? " operational-table" : ""}"><thead><tr>${columns.map((x) => `<th scope="col">${x}</th>`).join("")}</tr></thead><tbody>${rows || `<tr><td colspan="${columns.length}"><div class="empty"><p>رکوردی برای نمایش پیدا نشد.</p></div></td></tr>`}</tbody></table></div></div>
       ${adminPagination(result, params)}<div id="admin-editor"></div>`;
 

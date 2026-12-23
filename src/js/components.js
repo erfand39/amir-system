@@ -1,6 +1,5 @@
 import { esc } from "./format.js";
 import { icon } from "./icons.js";
-import { imageVariants } from "./media-map.js";
 
 function head(title, subtitle = "فروشگاه امیر سیستم", extra = "", heading = "h1") {
   return `<div class="page-head"><div><div class="crumbs"><a href="/">خانه</a><span>/</span><span>${esc(subtitle)}</span></div><${heading}>${esc(title)}</${heading}></div>${extra}</div>`;
@@ -21,12 +20,11 @@ function field(
 function select(name, label, options, value = "", required = false) {
   return `<div class="field"><label for="f-${name}">${label}</label><select name="${name}" id="f-${name}" ${required ? "required" : ""}>${options.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(value) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`;
 }
-function imageURL(src, width = 640) {
-  return imageVariants[src]?.[width] || src || "/images/placeholder.svg";
+function imageURL(src) {
+  return src || "/images/placeholder.svg";
 }
 function productMedia(src, alt) {
-  const variants = imageVariants[src];
-  return `<img src="${esc(imageURL(src, 320))}" ${variants ? `srcset="${esc(variants[320])} 320w, ${esc(variants[640])} 600w" sizes="(max-width: 540px) 46vw, (max-width: 1150px) 30vw, 320px"` : ""} width="600" height="600" alt="${esc(alt)}" loading="lazy" decoding="async">`;
+  return `<img src="${esc(imageURL(src))}" width="600" height="600" loading="lazy" decoding="async" alt="${esc(alt)}">`;
 }
 
 export { head, empty, field, select, imageURL, productMedia };

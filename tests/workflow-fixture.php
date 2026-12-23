@@ -17,6 +17,8 @@ $cfg["origin"] = "http://localhost";
 $db = new DB($cfg);
 $shop = new Shop($db, $cfg);
 $shop->init();
+require __DIR__ . "/catalog-fixture.php";
+createFixtureProducts($shop);
 $api = new API($shop);
 
 $checks = 0;

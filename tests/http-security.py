@@ -4,7 +4,7 @@ root=pathlib.Path(__file__).resolve().parents[1]
 php=json.loads(os.environ.get('AMIR_TEST_PHP_COMMAND','["php"]'))+['-d','display_errors=0','-d','log_errors=1']
 with tempfile.TemporaryDirectory(prefix='amir-security-') as tmp:
  env=dict(os.environ,DB_DRIVER='sqlite',SQLITE_PATH=tmp+'/shop.sqlite',AMIR_ALLOW_BOOTSTRAP='true',NODE_ENV='test',COOKIE_SECURE='false',ZARINPAL_MERCHANT_ID='',SETUP_TOKEN='test-only-setup-token-very-long-7829')
- subprocess.run(php+['-r',"require 'php/core.php';$cfg=read_config();$s=new Shop(new DB($cfg),$cfg);$s->init();"],cwd=root,env=env,check=True)
+ subprocess.run(php+['-r',"require 'php/core.php';$cfg=read_config();$s=new Shop(new DB($cfg),$cfg);$s->init();require 'tests/catalog-fixture.php';createFixtureProducts($s);"],cwd=root,env=env,check=True)
  with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
  origin=f'http://127.0.0.1:{port}';env['APP_URL']=origin
  log=open(tmp+'/server.log','w');proc=subprocess.Popen(php+['-S',f'127.0.0.1:{port}','php/router.php'],cwd=root,env=env,stdout=log,stderr=log)
@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory(prefix='amir-security-') as tmp:
   return payload,res.headers
  try:
   wait_for_router(proc, port)
-  for path,mime in [('/assets/Vazirmatn.woff2','font/woff2'),('/images/products/amp-1-320.webp','image/webp'),('/offline.html','text/html'),('/404.html','text/html')]:
+  for path,mime in [('/assets/Vazirmatn.woff2','font/woff2'),('/images/sound-stage-720.jpg','image/jpeg'),('/offline.html','text/html'),('/404.html','text/html')]:
    data,headers=req(path)
    assert data and headers.get_content_type()==mime,(path,headers)
   raw,h=req('/api/bootstrap');csrf=json.loads(raw)['data']['csrf']
