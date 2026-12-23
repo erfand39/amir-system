@@ -162,7 +162,9 @@ trait QuotesCart
             $discount = min($subtotal, $discount);
         }
         $settings = $this->setting("store");
-        $delivery = CheckoutPolicy::shipping($settings, $subtotal);
+        $delivery = ($settings["shipping_mode"] ?? "") === "weight"
+            ? Freight::quote($this, $required, $d, $locked)
+            : CheckoutPolicy::shipping($settings, $subtotal);
         $shipping = $delivery["amount"];
         $service = null;
         $serviceAmount = 0;
@@ -187,7 +189,9 @@ trait QuotesCart
             "shipping_amount" => $shipping,
             "shipping" => $delivery,
             "checkout_paused" => !empty($settings["checkout_paused"]),
-            "payment" => CheckoutPolicy::methods($settings, $this->cfg, $total),
+            "payment" => !empty($delivery["needs_province"])
+                ? ["cod" => false, "online" => false, "transfer" => false]
+                : CheckoutPolicy::methods($settings, $this->cfg, $total),
             "cod_max_total" => $settings["cod_enabled"] ? (int) ($settings["cod_max_total"] ?? 0) : 0,
             "service_amount" => $serviceAmount,
             "total_amount" => $total,

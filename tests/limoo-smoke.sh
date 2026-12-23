@@ -41,6 +41,8 @@ SMS_GATEWAY_URL=https://shop.test/test
 SMS_GATEWAY_TOKEN=fixture
 AMIR_BACKUP_PUT_URL=https://shop.test/remote
 AMIR_BACKUP_PUT_TOKEN=fixture
+AMIR_FILE_BACKUP_REMOTE=true
+AMIR_MFA_KEY=$(openssl rand -hex 32)
 EOF
 docker cp amir-private "$prefix-web:/srv/"
 docker cp public_html "$prefix-web:/srv/"
@@ -131,7 +133,7 @@ test "$(request https://shop.test/.env)" = 403
 test "$(request -X POST https://shop.test/ops/run/backup)" = 404
 test "$(request -X POST -H "X-Amir-Job-Key: $key" http://shop.test/ops/run/backup)" = 404
 web bash -c 'cd /srv/amir-ops && touch -d "16 days ago" amir-amir_test_limoo-20010101T010101Z.sql.gz{,.sha256}'
-for job in maintenance sms monitor backup; do
+for job in maintenance sms monitor backup files; do
   code=$(post "$job")
   if [[ $code != 200 ]]; then
     echo "$job failed ($code)" >&2
@@ -144,22 +146,39 @@ test "$(sql amir_test_limoo -e "select count(*) from settings where id in ('sms_
 web sh -c 'cd /srv/amir-ops && sha256sum -c *.sha256 && gzip -t *.gz'
 web test ! -e /srv/amir-ops/amir-amir_test_limoo-20010101T010101Z.sql.gz
 web sh -c 'cd /tmp/remote && sha256sum -c *.sha256 && cmp *.gz /srv/amir-ops/*.gz'
+web sh -c 'cd /tmp/remote && cmp *.zip /srv/amir-ops/*.zip'
+docker cp "$prefix-web:/srv/amir-ops" "$tmp/check"
+python3 - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile
+with ZipFile(next(Path("check").glob("*.zip"))) as archive:
+    assert archive.testzip() is None
+    assert not any(".env" in name or "receiver.php" in name for name in archive.namelist())
+    assert "php/Shop/AdminFactor.php" in archive.namelist()
+    assert any(name.startswith("public/images/") for name in archive.namelist())
+    assert b"AMIR_CPANEL_RELEASE" in archive.read("public/index.php")
+PY
 sql -e 'CREATE DATABASE amir_test_restored'
 web sh -c 'gzip -dc /srv/amir-ops/*.sql.gz' | sql amir_test_restored
 test "$(sql -e 'SELECT COUNT(*) FROM amir_test_restored.settings')" = "$(sql -e 'SELECT COUNT(*) FROM amir_test_limoo.settings')"
 test "$(sql -e 'SELECT COUNT(*) FROM amir_test_limoo.settings a JOIN amir_test_restored.settings b ON a.id=b.id WHERE BINARY a.value<>BINARY b.value')" = 0
 # A local snapshot must not mask a failed off-site upload.
 remote_state() {
+  local check=${1:-remote_backup}
   web php -r 'require "/srv/amir-private/php/api.php";
     $cfg=read_config();
     $s=new Shop(new DB($cfg),$cfg);
-    echo array_column(health_report($s)["deployment_checks"],"status","id")["remote_backup"];'
+    echo array_column(health_report($s)["deployment_checks"],"status","id")[$argv[1]];' "$check"
 }
 test "$(remote_state)" = pass
+test "$(remote_state remote_files)" = pass
 web sed -i 's/AMIR_BACKUP_PUT_TOKEN=fixture/AMIR_BACKUP_PUT_TOKEN=wrong/' /srv/amir-private/.env
 sleep 1
 test "$(post backup)" = 503
 test "$(remote_state)" = warn
+test "$(post files)" = 503
+test "$(remote_state remote_files)" = warn
+test "$(remote_state file_backup)" = pass
 # A failed backup must preserve the last known good pointer.
 latest=$(web cat /srv/amir-ops/amir_test_limoo.latest)
 sql amir_test_limoo -e 'CREATE VIEW invalid_view AS SELECT id FROM settings'

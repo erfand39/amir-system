@@ -22,6 +22,8 @@
 
 ## تنظیم نگهداری و بکاپ
 
+[ورود دومرحله‌ای، ارسال وزنی و بکاپ فایل‌ها](STORE-FEATURES.fa.md) را هم تنظیم کنید.
+
 اسکریپت بکاپ برای لینوکس با Bash، ابزارهای GNU، `flock`، `gzip` و یکی از `mariadb-dump` یا `mysqldump` نوشته شده است. پوشهٔ خصوصی باید خارج از پروژه و هر ریشهٔ وب باشد. مسیرهای نمونه را با مسیر حساب هاست عوض کنید. اجرای PHP و Cron باید به این پوشه دسترسی داشته باشد.
 
 ```sh
@@ -47,6 +49,7 @@ password="REPLACE_ON_SERVER"
 
 ```cron
 15 2 * * * /bin/bash /home/ACCOUNT/amir-system/scripts/backup.sh /home/ACCOUNT/amir-client.cnf ACCOUNT_shop /home/ACCOUNT/amir-ops 14
+15 3 * * * /usr/bin/php /home/ACCOUNT/amir-system/php/file-backup.php
 */5 * * * * /usr/bin/php /home/ACCOUNT/amir-system/php/maintenance.php
 */5 * * * * /usr/bin/php /home/ACCOUNT/amir-system/php/monitor.php
 ```

@@ -2,14 +2,14 @@
 declare(strict_types=1);
 
 require_once __DIR__ . "/Jobs.php";
-require_once __DIR__ . "/SharedBackup.php";
+require_once __DIR__ . "/FileBackup.php";
 
 final class WebJobs
 {
     public static function authorized(array $cfg, string $job, array $server): bool
     {
         return ($cfg["web_jobs"] ?? false)
-            && in_array($job, ["maintenance", "monitor", "sms", "backup"], true)
+            && in_array($job, ["maintenance", "monitor", "sms", "backup", "files"], true)
             && ($server["REQUEST_METHOD"] ?? "") === "POST"
             && in_array($server["HTTPS"] ?? "", ["on", "1"], true)
             && ($server["QUERY_STRING"] ?? "") === ""
@@ -60,6 +60,10 @@ final class WebJobs
     {
         if ($job === "monitor") {
             return StoreJobs::monitor($cfg["origin"], $dir)[0];
+        }
+        if ($job === "files") {
+            FileBackup::create($cfg);
+            return true;
         }
         $shop = new Shop($db, $cfg);
         $shop->init();

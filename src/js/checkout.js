@@ -39,24 +39,28 @@ export function paymentChoices(q, preferred) {
     </div>`;
 }
 
-export function summary(q, cartStep) {
+export function summary(q, cartStep, provinces = []) {
+  const shipping = q.shipping;
+  const destination = shipping?.mode === "weight" ? `
+    ${cartStep ? select("destination", "استان مقصد", [["", "انتخاب استان"], ...provinces.map(p => [p,p])], shipping.province, true) : ""}
+    <p class="small muted">وزن مرسوله ${num(shipping.grams)} گرم · تعرفه ${num(shipping.kg)} کیلوگرم</p>` : "";
   const rows = cartStep ? [["بهای کالاها", money(q.subtotal)]] : [];
   if (cartStep && q.coupon_amount) rows.push(["تخفیف کوپن", money(-q.coupon_amount)]);
-  if (cartStep) rows.push(["ارسال", q.shipping_amount ? money(q.shipping_amount) : "رایگان"]);
+  if (cartStep && !shipping?.needs_province) rows.push(["ارسال", q.shipping_amount ? money(q.shipping_amount) : "رایگان"]);
   if (cartStep && q.service) rows.push([esc(q.service.title), q.service_amount ? money(q.service_amount) : "رایگان"]);
   const remaining = q.shipping?.remaining;
   const shippingHint = remaining > 0
     ? `<p class="small muted">با ${money(remaining)} خرید بیشتر، ارسال رایگان می‌شود. ملاک، جمع بهای کالاها پیش از کسر کوپن است.</p>`
     : "";
-  const proceed = cartStep && available(q).length
+  const proceed = cartStep && !shipping?.needs_province && available(q).length
     ? `<a class="btn block" href="/cart?step=delivery">ادامه و اطلاعات تحویل ${icon("arrow")}</a>`
     : "";
   return `<aside class="card summary"><h2>خلاصه سفارش</h2>${cartStep ? "" : deliveryReview(q)}
     ${rows.map(([label, value]) => `<div class="summary-row"><span>${label}</span><b>${value}</b></div>`).join("")}
-    ${shippingHint}
-    <div class="summary-total"><span class="small">مبلغ نهایی</span>
+    ${destination}${shippingHint}
+    ${shipping?.needs_province ? '<p class="notice">برای محاسبه هزینه ارسال و مبلغ نهایی، استان مقصد را انتخاب کنید.</p>' : `<div class="summary-total"><span class="small">مبلغ نهایی</span>
       <div class="price">${num(q.total_amount)}<small>تومان</small></div>
-    </div>${cartStep ? paymentNotice(q) : ""}${proceed}</aside>`;
+    </div>`}${cartStep && (!shipping?.needs_province || q.checkout_paused) ? paymentNotice(q) : ""}${proceed}</aside>`;
 }
 
 function deliveryReview(q) {
@@ -75,6 +79,7 @@ export function shippingSettings(data) {
   return `${select("shipping_mode", "شیوه محاسبه ارسال", [
     ["threshold", "ارسال رایگان از مبلغ مشخص"],
     ["flat", "هزینه ثابت برای همه سفارش‌ها"],
+    ["weight", "بر اساس وزن و استان مقصد"],
     ["free", "رایگان برای همه سفارش‌ها"],
   ], data.shipping_mode ?? "threshold", true)}
   ${field("shipping_fee", "تعرفه ثابت ارسال (تومان)", data.shipping_fee, "number", true)}
@@ -114,6 +119,8 @@ export function maintenanceInfo(data) {
   const status = ops ? `<div class="operations-status">
     <div><span>آخرین بکاپ دیتابیس</span><strong>${ops.backup_at ? esc(stamp(ops.backup_at,true)) : "ثبت نشده"}</strong>
     <small>${ops.backup_recent ? "در ۳۰ ساعت اخیر" : "نیازمند بررسی"}</small></div>
+    <div><span>آخرین بکاپ فایل‌ها و تصاویر</span><strong>${ops.files_at ? esc(stamp(ops.files_at,true)) : "ثبت نشده"}</strong>
+    <small>${ops.files_recent ? "در ۳۰ ساعت اخیر" : "نیازمند بررسی"}</small></div>
     <div><span>آخرین بررسی دسترسی</span><strong>${ops.checked_at ? esc(stamp(ops.checked_at,true)) : "ثبت نشده"}</strong>
     <small>${ops.monitor_ok ? "پاسخ موفق" : "نیازمند بررسی"}</small></div>
     </div>${ops.configured ? "" : '<p class="small muted">پوشه خصوصی بکاپ و پایش روی سرور تنظیم نشده یا قابل خواندن نیست.</p>'}` : "";

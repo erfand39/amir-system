@@ -119,7 +119,7 @@
 | ۴ → ۵ | [07_upgrade_4_to_5.sql](database/07_upgrade_4_to_5.sql) |
 | ۵ → ۶ | [08_upgrade_5_to_6.sql](database/08_upgrade_5_to_6.sql) |
 
-کاتالوگ اولیه مخصوص نصب تازه است. برای زمان توقف سفارش‌گیری و انتقال فایل‌ها، [راهنمای کامل cPanel](INSTALL-CPANEL.fa.md) را ببینید.
+برای ارسال وزنی در ساختار ۶ قبلی، [جدول مستقل وزن حمل](database/10_shipping.sql) را اضافه کنید. کاتالوگ اولیه مخصوص نصب تازه است. برای زمان توقف سفارش‌گیری و انتقال فایل‌ها، [راهنمای کامل cPanel](INSTALL-CPANEL.fa.md) را ببینید.
 
 </details>
 
@@ -152,6 +152,7 @@ flowchart TD
 | تنظیم هویت، پشتیبان‌گیری، پایش و انتشار | [راهنمای عملیات فروشگاه](docs/OPERATIONS.fa.md) |
 | راه‌اندازی سفارش‌گیری | [تنظیمات ارسال، پرداخت و بررسی پیش از افتتاح](docs/LAUNCH.fa.md) |
 | توسعهٔ محلی و ساخت رابط | [ساختار پوشه‌ها و دستورهای توسعه](docs/DEVELOPMENT.fa.md) |
+| ورود دومرحله‌ای، ارسال وزنی و بکاپ فایل‌ها | [فعال‌سازی و آزمون](docs/STORE-FEATURES.fa.md) |
 | لیموهاست بدون SSH یا PHP CLI | [بسته نصب و زمان‌بندی HTTPS](docs/LIMOO.fa.md) |
 | نصب روی هاست یا مهاجرت اطلاعات | [راهنمای cPanel](INSTALL-CPANEL.fa.md) |
 | مرور تغییرات نسخه | [تاریخچهٔ شاخهٔ اصلی](https://github.com/erfand39/amir-system/commits/main/) |
@@ -165,6 +166,7 @@ PHP 8.2+ با `pdo_sqlite` و `mbstring` و Python 3 برای آزمون‌ها�
 
 ```sh
 php tests/php-workflow.php
+php tests/php-features.php
 php tests/php-sms.php
 php tests/php-acceptance.php
 php tests/php-contract.php

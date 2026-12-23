@@ -1,0 +1,85 @@
+<?php
+declare(strict_types=1);
+
+final class Freight
+{
+    public const PROVINCES = [
+        "آذربایجان شرقی", "آذربایجان غربی", "اردبیل", "اصفهان", "البرز", "ایلام", "بوشهر",
+        "تهران", "چهارمحال و بختیاری", "خراسان جنوبی", "خراسان رضوی", "خراسان شمالی",
+        "خوزستان", "زنجان", "سمنان", "سیستان و بلوچستان", "فارس", "قزوین", "قم", "کردستان",
+        "کرمان", "کرمانشاه", "کهگیلویه و بویراحمد", "گلستان", "گیلان", "لرستان", "مازندران",
+        "مرکزی", "هرمزگان", "همدان", "یزد",
+    ];
+
+    public static function editor(Shop $shop): array
+    {
+        try {
+            $items = $shop->db->all("SELECT p.id,p.title,w.grams FROM products p
+                LEFT JOIN shipping_weights w ON p.id=w.product_id ORDER BY p.title,p.id");
+        } catch (PDOException $error) {
+            if (($error->errorInfo[1] ?? null) == 1146 || str_contains($error->getMessage(), "no such table")) {
+                return ["migration_required" => true];
+            }
+            throw $error;
+        }
+        return ["provinces" => self::PROVINCES, "items" => $items, "config" => $shop->setting("freight", null)];
+    }
+
+    public static function save(Shop $shop, array $actor, array $data): array
+    {
+        $pair = function ($row) {
+            need(is_array($row), "تعرفه معتبر نیست.");
+            return ["first" => integer_value($row["first"] ?? null, 0, 100000000),
+                "extra" => integer_value($row["extra"] ?? null, 0, 100000000)];
+        };
+        $config = [
+            "default_grams" => integer_value($data["default_grams"] ?? null, 1, 1000000),
+            "base" => $pair($data["base"] ?? null), "rates" => [],
+        ];
+        need(is_array($data["rates"] ?? null) && is_array($data["weights"] ?? null), "اطلاعات ارسال ناقص است.");
+        foreach ($data["rates"] as $province => $row) {
+            need(in_array($province, self::PROVINCES, true), "استان معتبر نیست.");
+            $config["rates"][$province] = $pair($row);
+        }
+        $db = $shop->db;
+        return $db->tx(function () use ($shop, $db, $actor, $data, $config) {
+            $db->lock("SELECT id FROM settings WHERE id='store'");
+            foreach ($data["weights"] as $row) {
+                need(is_array($row) && array_key_exists("grams", $row), "وزن نامعتبر است.");
+                $id = txt($row["id"] ?? "", 1, 64);
+                need($db->get("SELECT id FROM products WHERE id=?", [$id]), "شناسه کالا معتبر نیست.");
+                $db->run("DELETE FROM shipping_weights WHERE product_id=?", [$id]);
+                if ($row["grams"] !== null) {
+                    $db->run("INSERT INTO shipping_weights(product_id,grams) VALUES(?,?)",
+                        [$id, integer_value($row["grams"], 1, 1000000)]);
+                }
+            }
+            $shop->settingSave("freight", $config);
+            $shop->audit($actor, "shipping.updated", "store", ["weights_changed" => count($data["weights"])]);
+            return ["saved" => true];
+        });
+    }
+
+    public static function quote(Shop $shop, array $required, array $data, bool $final): array
+    {
+        $config = $shop->setting("freight", null);
+        need($config, "تعرفه ارسال وزنی هنوز تنظیم نشده است.", 409);
+        $province = txt($data["province"] ?? "", 0, 80);
+        need((!$final && $province === "") || in_array($province, self::PROVINCES, true), "استان مقصد را انتخاب کنید.");
+        if ($final) need(isset($data["expected_total"]), "هزینه ارسال را دوباره بررسی کنید.", 409);
+        $slots = implode(",", array_fill(0, count($required), "?"));
+        $weights = array_column($shop->db->all(
+            "SELECT product_id,grams FROM shipping_weights WHERE product_id IN ($slots)", array_keys($required)
+        ), "grams", "product_id");
+        $grams = 0;
+        foreach ($required as $id => $qty) {
+            $grams += ($weights[$id] ?? $config["default_grams"]) * $qty;
+        }
+        need($grams > 0 && $grams <= 1000000000, "وزن مرسوله خارج از محدوده ارسال است.", 409);
+        $kg = intdiv($grams + 999, 1000);
+        $rate = $config["rates"][$province] ?? $config["base"];
+        return ["mode" => "weight", "grams" => $grams, "kg" => $kg, "province" => $province,
+            "amount" => $province === "" ? 0 : $rate["first"] + ($kg - 1) * $rate["extra"],
+            "needs_province" => $province === "", "threshold" => null, "remaining" => 0];
+    }
+}

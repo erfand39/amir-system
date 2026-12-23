@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 final class CheckoutPolicy
 {
-    public const SHIPPING_MODES = ["threshold", "flat", "free"];
+    public const SHIPPING_MODES = ["threshold", "flat", "free", "weight"];
 
     public static function shipping(array $store, int $subtotal): array
     {

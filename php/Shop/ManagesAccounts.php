@@ -140,6 +140,7 @@ trait ManagesAccounts
                 'pbkdf2_sha256$600000$unmatched$' . str_repeat("0", 64),
         );
         need($u && $valid, "شماره همراه یا رمز عبور نادرست است.", 401);
+        (new AdminFactor($this))->verifyLogin($u, $d["factor_code"] ?? null);
         return public_user($u);
     }
 }

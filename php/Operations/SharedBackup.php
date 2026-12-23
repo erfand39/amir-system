@@ -107,7 +107,7 @@ final class SharedBackup
         if ($actual !== hash_final($digest)) throw new RuntimeException("Archive verification failed");
     }
 
-    private static function replicate(string $path): void
+    public static function replicate(string $path): void
     {
         $url = rtrim(amir_env("AMIR_BACKUP_PUT_URL") ?: "", "/");
         $token = amir_env("AMIR_BACKUP_PUT_TOKEN") ?: "";

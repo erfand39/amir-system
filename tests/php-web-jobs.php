@@ -6,7 +6,7 @@ require dirname(__DIR__) . "/php/Operations/WebJobs.php";
 $key = bin2hex(random_bytes(32));
 $cfg = ["origin" => "https://shop.example", "web_jobs" => true, "job_key" => $key];
 $server = ["HTTPS" => "on", "HTTP_HOST" => "shop.example", "REQUEST_METHOD" => "POST", "HTTP_X_AMIR_JOB_KEY" => $key];
-foreach (["backup", "maintenance", "sms", "monitor"] as $job) {
+foreach (["files", "backup", "maintenance", "sms", "monitor"] as $job) {
     if (!WebJobs::authorized($cfg, $job, $server)) throw new RuntimeException("Expected authorization");
 }
 foreach ([

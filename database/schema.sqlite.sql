@@ -122,3 +122,5 @@ CREATE TABLE IF NOT EXISTS sms_outbox (
 );
 CREATE INDEX IF NOT EXISTS idx_sms_expires ON sms_codes(expires_at);
 CREATE INDEX IF NOT EXISTS idx_sms_due ON sms_outbox(status,due_at);
+
+CREATE TABLE IF NOT EXISTS shipping_weights (product_id VARCHAR(64) PRIMARY KEY, grams INTEGER NOT NULL CHECK(grams BETWEEN 1 AND 1000000));

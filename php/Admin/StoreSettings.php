@@ -28,6 +28,9 @@ trait StoreSettings
             }
             if (array_key_exists("shipping_mode", $d)) {
                 need(in_array($d["shipping_mode"], CheckoutPolicy::SHIPPING_MODES, true), "روش محاسبه ارسال معتبر نیست.");
+                if ($d["shipping_mode"] === "weight") {
+                    need($this->shop->setting("freight", null), "ابتدا تعرفه و وزن پیش‌فرض ارسال را ذخیره کنید.", 409);
+                }
                 $out["shipping_mode"] = $d["shipping_mode"];
             }
             foreach (["cod_enabled", "transfer_enabled"] as $k) {

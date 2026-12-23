@@ -31,6 +31,17 @@ final class API
         if ($method === "GET" && $parts[0] === "guides" && count($parts) === 2) {
             return Guides::page($parts[1], $s->setting("store"));
         }
+        if ($route === "auth/factor") {
+            $actor = $s->admin($session);
+            $factor = new AdminFactor($s);
+            if ($method === "GET") return $factor->status($actor["id"]);
+            if ($method === "POST") return $factor->manage($b, $session);
+        }
+        if ($route === "admin/shipping") {
+            $actor = $s->admin($session, true);
+            if ($method === "GET") return Freight::editor($s);
+            if ($method === "PUT") return Freight::save($s, $actor, $b);
+        }
         if ($method === "GET" && $route === "home") {
             return [
                 "products" => $s->products(["limit" => 8]),
@@ -52,6 +63,7 @@ final class API
                     ? ["home" => $this->handle("GET", "home", [], [], $session)]
                     : [],
                 "store" => Guides::publicStore($store),
+                "provinces" => Freight::PROVINCES,
                 "categories" => $db->all(
                     "SELECT id,title,slug FROM categories ORDER BY title",
                 ),

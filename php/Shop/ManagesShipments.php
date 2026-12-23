@@ -96,6 +96,9 @@ trait ManagesShipments
             need($o, "سفارش پیدا نشد.", 404);
             need(in_array($o["status"], ["pending_payment", "confirmed", "processing"], true),
                 "نشانی سفارش فقط پیش از ارسال قابل اصلاح است.", 409);
+            if ((decode_json($o["quote_json"])["shipping"]["mode"] ?? "") === "weight") {
+                need($a["province"] === $o["province"], "برای تغییر استان و محاسبه مجدد هزینه ارسال، سفارش جدید ثبت کنید.", 409);
+            }
             if (array_diff_assoc($a, $o)) {
                 $this->db->run(
                     "UPDATE orders SET customer_name=?,mobile=?,province=?,city=?,address=?,postal_code=?,updated_at=? WHERE id=?",

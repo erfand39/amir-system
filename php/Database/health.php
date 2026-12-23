@@ -99,6 +99,14 @@ function health_report(Shop $shop): array
             !empty($store["installation_terms"]) || !$db->get("SELECT id FROM services WHERE active=1 LIMIT 1")];
         $deployment[] = ["warranty", "ثبت روش پیگیری گارانتی", !empty($store["warranty_terms"])];
         $deployment[] = ["backup", "وجود بکاپ پایگاه داده در ۳۰ ساعت اخیر", $ops["backup_recent"]];
+        $deployment[] = ["file_backup", "بکاپ فایل‌ها و تصاویر در ۳۰ ساعت اخیر", $ops["files_recent"]];
+        if (amir_env("AMIR_FILE_BACKUP_REMOTE") === "true") {
+            $deployment[] = ["remote_files", "انتقال آخرین آرشیو فایل‌ها به فضای مستقل", $ops["files_replicated"]];
+        }
+        $missingFactor = $db->get("SELECT COUNT(*) n FROM users u LEFT JOIN settings s ON s.id=" .
+            ($db->driver === "sqlite" ? "('mfa:' || u.id)" : "CONCAT('mfa:', u.id)") .
+            " WHERE u.active=1 AND u.role IN ('admin','manager') AND s.id IS NULL");
+        $deployment[] = ["admin_factor", "فعال بودن ورود دومرحله‌ای برای همه مدیران", $admin && AdminFactor::ready() && !(int) $missingFactor["n"]];
         $deployment[] = ["monitor", "پاسخ موفق فروشگاه و پایگاه داده در ۱۵ دقیقهٔ اخیر", $ops["monitor_ok"]];
         foreach (Guides::TITLES as $key => $title) {
             if ($key !== "faq") {

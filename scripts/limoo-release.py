@@ -11,8 +11,8 @@ run(["npm", "run", "check:assets"], cwd=root, check=True)
 files = check_output(["git", "ls-files", "-z", "--", "public", "php"], cwd=root).decode().split("\0")
 extras = [
     ".env.example", "VERSION.txt", "database/health-checks.json",
-    "database/01_schema.sql", "database/02_empty_store.sql", "database/09_sms.sql",
-    "docs/LIMOO.fa.md", "docs/LAUNCH.fa.md", "docs/SMS.fa.md", "docs/Vazirmatn-OFL.txt", "docs/fflate-LICENSE.txt",
+    "database/01_schema.sql", "database/02_empty_store.sql", "database/09_sms.sql", "database/10_shipping.sql",
+    "docs/LIMOO.fa.md", "docs/LAUNCH.fa.md", "docs/STORE-FEATURES.fa.md", "docs/SMS.fa.md", "docs/Vazirmatn-OFL.txt", "docs/fflate-LICENSE.txt",
 ]
 assert "php/Operations/WebJobs.php" in files and "public/index.php" in files
 buffer = io.BytesIO()

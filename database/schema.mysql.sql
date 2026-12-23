@@ -470,3 +470,9 @@ CREATE TABLE IF NOT EXISTS sms_outbox (
   FOREIGN KEY(order_id) REFERENCES orders(id),
   INDEX idx_sms_due (status,due_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS shipping_weights (
+  product_id VARCHAR(64) PRIMARY KEY,
+  grams INTEGER NOT NULL,
+  CHECK(grams BETWEEN 1 AND 1000000)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

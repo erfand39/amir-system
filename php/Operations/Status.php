@@ -37,9 +37,19 @@ final class Operations
     public static function summary(string $path, string $db, string $origin): array
     {
         $dir = self::directory($path);
-        $backup = $check = null;
+        $backup = $check = $files = null;
+        $filesSent = false;
         $online = $replicated = false;
         if ($dir) {
+            if (preg_match('/^[a-zA-Z0-9_][a-zA-Z0-9_-]*$/D', $db) && is_readable("$dir/$db.files.latest")) {
+                $name = trim((string) file_get_contents("$dir/$db.files.latest", false, null, 0, 250));
+                if (preg_match('/^amir-files-' . preg_quote($db, '/') . '-\d{8}T\d{6}Z\.zip$/D', $name)
+                    && is_file("$dir/$name") && is_file("$dir/$name.sha256") && filesize("$dir/$name") > 0) {
+                    $files = filemtime("$dir/$name");
+                    $filesSent = is_readable("$dir/$db.files.replicated")
+                        && self::replicaMarker($name) === file_get_contents("$dir/$db.files.replicated", false, null, 0, 128);
+                }
+            }
             $monitor = $dir . "/monitor.json";
             if (is_readable($monitor)) {
                 $state = json_decode((string) file_get_contents($monitor, false, null, 0, 2048), true);
@@ -63,6 +73,8 @@ final class Operations
         return [
             "configured" => $dir !== null,
             "replicated" => $replicated,
+            "files_at" => $stamp($files), "files_recent" => $recent($files, 30 * 3600),
+            "files_replicated" => $filesSent,
             "backup_at" => $stamp($backup), "backup_recent" => $recent($backup, 30 * 3600),
             "checked_at" => $stamp($check), "monitor_ok" => $online && $recent($check, 900),
         ];
