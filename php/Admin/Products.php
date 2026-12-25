@@ -20,11 +20,7 @@ trait Products
         );
         $p = [
             "id" => $old["id"] ?? uid("prod-"),
-            "slug" => txt(
-                $d["slug"] ?? ($old["slug"] ?? uid("product-")),
-                1,
-                180,
-            ),
+            "slug" => route_slug($d["slug"] ?? ($old["slug"] ?? uid("product-"))),
             "title" => txt($d["title"] ?? ($old["title"] ?? ""), 2, 255),
             "description" => txt(
                 $d["description"] ?? ($old["description"] ?? ""),

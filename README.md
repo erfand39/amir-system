@@ -15,7 +15,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Amir%20System-2.5.0-E96D36?style=flat-square" alt="امیر سیستم ۲٫۵٫۰" />
+  <img src="https://img.shields.io/badge/Amir%20System-2.6.0-E96D36?style=flat-square" alt="امیر سیستم ۲٫۶٫۰" />
   <img src="https://img.shields.io/badge/PHP-8.2%2B-777BB4?style=flat-square&amp;logo=php&amp;logoColor=white" alt="PHP 8.2 یا بالاتر" />
   <img src="https://img.shields.io/badge/Database-MariaDB%20%7C%20MySQL-4A606D?style=flat-square&amp;logo=mariadb&amp;logoColor=white" alt="MariaDB یا MySQL" />
   <img src="https://img.shields.io/badge/UI-Persian%20%7C%20RTL-39433C?style=flat-square" alt="رابط فارسی و راست‌چین" />
@@ -95,7 +95,7 @@
 | ثبت | مبلغ نهایی و روش پرداخت را می‌بیند | مبلغ را در سرور محاسبه و موجودی را رزرو می‌کند |
 | آماده‌سازی | وضعیت سفارش را می‌بیند | وجه را بررسی و لیست برداشت را آماده می‌کند |
 | ارسال و تحویل | کد رهگیری و زمان تحویل را می‌بیند | مرسوله را ثبت و مشکلات حمل را پیگیری می‌کند |
-| مرجوعی | موضوع را با فروشگاه پیگیری می‌کند | دریافت کالا و بازپرداخت را ثبت و موجودی سالم را برمی‌گرداند |
+| مرجوعی | موضوع را با فروشگاه پیگیری می‌کند | دریافت هر قلم، بازپرداخت و تسویهٔ مانده را ثبت می‌کند. فقط اقلام سالم به موجودی برمی‌گردند. |
 
 <a id="quick-start"></a>
 ## راه‌اندازی سریع روی cPanel

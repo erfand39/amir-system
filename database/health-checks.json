@@ -27,7 +27,7 @@
   {
     "id": "refunded_receipts",
     "label": "تطبیق برگشت وجه با سند برگشت",
-    "sql": "SELECT COUNT(*) n FROM orders o LEFT JOIN (SELECT order_id,COUNT(*) receipts,SUM(amount) amount FROM payments WHERE method='refund' AND status='refunded' GROUP BY order_id) p ON p.order_id=o.id LEFT JOIN ledger_entries e ON e.order_id=o.id AND e.event_key=CONCAT('refund:',o.id) LEFT JOIN (SELECT entry_id,SUM(debit) debit,SUM(credit) credit FROM ledger_lines GROUP BY entry_id) l ON l.entry_id=e.id WHERE o.payment_status='refunded' AND (COALESCE(p.receipts,0)<>1 OR COALESCE(p.amount,0)<>o.total_amount OR e.id IS NULL OR COALESCE(l.debit,0)<>o.total_amount OR COALESCE(l.credit,0)<>o.total_amount)"
+    "sql": "SELECT COUNT(*) n FROM orders o LEFT JOIN ( SELECT p.order_id,SUM(p.amount) amount,SUM(CASE WHEN r.id IS NULL THEN p.amount ELSE 0 END) balance, SUM(CASE WHEN r.id IS NULL THEN 1 ELSE 0 END) settlements FROM payments p LEFT JOIN order_item_returns r ON r.refund_payment_id=p.id WHERE p.method='refund' AND p.status='refunded' GROUP BY p.order_id ) p ON p.order_id=o.id LEFT JOIN ledger_entries e ON e.order_id=o.id AND e.event_key=CONCAT('refund:',o.id) LEFT JOIN (SELECT entry_id,SUM(debit) debit,SUM(credit) credit FROM ledger_lines GROUP BY entry_id) l ON l.entry_id=e.id WHERE (o.payment_status='refunded' AND COALESCE(p.amount,0)<>o.total_amount) OR (o.payment_status<>'refunded' AND (p.amount>=o.total_amount OR p.settlements>0)) OR p.settlements>1 OR (COALESCE(p.balance,0)=0 AND e.id IS NOT NULL) OR COALESCE(l.debit,0)<>COALESCE(p.balance,0) OR COALESCE(l.credit,0)<>COALESCE(p.balance,0)"
   },
   {
     "id": "closed_order_stock",

@@ -3,6 +3,22 @@ declare(strict_types=1);
 
 trait HandlesReturns
 {
+    private function hasItemReturns(string $oid): bool
+    {
+        return (bool)$this->db->get(
+            "SELECT r.id FROM order_item_returns r JOIN order_items i ON i.id=r.order_item_id WHERE i.order_id=? LIMIT 1",
+            [$oid],
+        );
+    }
+
+    private function refundedAmount(string $oid): int
+    {
+        return (int)$this->db->get(
+            "SELECT COALESCE(SUM(amount),0) n FROM payments WHERE order_id=? AND method='refund'",
+            [$oid],
+        )["n"];
+    }
+
     public function refund(string $oid, array $d, array $s): array
     {
         $actor = $this->admin($s, true);
@@ -16,11 +32,12 @@ trait HandlesReturns
             need($o, "سفارش پیدا نشد.", 404);
             if ($o["payment_status"] === "refunded") {
                 $prior = $this->db->get(
-                    "SELECT reference FROM payments WHERE order_id=? AND method='refund'",
+                    "SELECT p.reference,p.amount FROM payments p LEFT JOIN order_item_returns r ON r.refund_payment_id=p.id
+                     WHERE p.order_id=? AND p.method='refund' AND r.id IS NULL",
                     [$oid],
                 );
                 need(
-                    $prior && $prior["reference"] === $ref,
+                    $prior && $prior["reference"] === $ref && (!isset($d["amount"]) || integer_value($d["amount"]) === (int)$prior["amount"]),
                     "برگشت با مرجع دیگری قبلاً ثبت شده است.",
                     409,
                 );
@@ -31,8 +48,11 @@ trait HandlesReturns
                 "فقط وجه دریافت‌شده قابل برگشت است.",
                 409,
             );
-            need(!$this->db->get("SELECT r.id FROM order_item_returns r JOIN order_items i ON i.id=r.order_item_id WHERE i.order_id=? LIMIT 1", [$oid]),
-                "برای این سفارش مرجوعیِ قلم ثبت شده است. برگشت کامل از این فرم قابل ثبت نیست.", 409);
+            $itemized = $this->hasItemReturns($oid);
+            $balance = (int)$o["total_amount"] - $this->refundedAmount($oid);
+            need($balance > 0 && (!$itemized || empty($d["restock"])) &&
+                ((!$itemized && !isset($d["amount"])) || integer_value($d["amount"] ?? 0) === $balance),
+                "مانده بازپرداخت را دوباره بررسی کنید. انبار مرجوعی اقلام جداگانه ثبت می‌شود.", 409);
             need(
                 !$this->db->get("SELECT id FROM payments WHERE reference=?", [
                     $ref,
@@ -46,14 +66,14 @@ trait HandlesReturns
                     uid("refund-"),
                     $oid,
                     $ref,
-                    $o["total_amount"],
+                    $balance,
                     "refunded",
                     "refund",
                     dt(),
                     dt(),
                 ],
             );
-            $restock = !$o["stock_released"] &&
+            $restock = !$itemized && !$o["stock_released"] &&
                 (!in_array($o["status"], ["shipped", "delivered"], true) || ($d["restock"] ?? false) === true);
             if ($restock) {
                 $this->release($o, "refund_returned", $actor);
@@ -66,12 +86,12 @@ trait HandlesReturns
                 $oid,
                 "refund:" . $oid,
                 "برگشت وجه تأییدشده",
-                (int) $o["total_amount"],
+                $balance,
                 true,
             );
             $this->audit($actor, "payment.refunded", $oid, [
                 "reference" => $ref,
-                "restock" => $restock,
+                "restock" => $restock, "amount" => $balance,
             ]);
             return $this->order($oid, $s, true);
         });
@@ -84,6 +104,7 @@ trait HandlesReturns
             $o = $this->db->lock("SELECT * FROM orders WHERE id=?", [$oid]);
             need($o, "سفارش پیدا نشد.", 404);
             need($o["status"] === "refunded", "ثبت مرجوعی برای این سفارش مجاز نیست.", 409);
+            need(!$this->hasItemReturns($oid), "دریافت انبار را برای هر قلم جداگانه ثبت کنید.", 409);
             if (!$o["stock_released"]) {
                 $this->release($o, "refund_returned", $actor);
                 $this->db->run("UPDATE orders SET updated_at=? WHERE id=?", [dt(), $oid]);
@@ -101,7 +122,9 @@ trait HandlesReturns
         return $this->db->tx(function () use ($oid, $operation, $data, $session, $actor, $id) {
             $order = $this->db->lock("SELECT * FROM orders WHERE id=?", [$oid]);
             need($order, "سفارش پیدا نشد.", 404);
-            need($order["status"] === "delivered" && $order["payment_status"] === "paid" && !$order["stock_released"],
+            $paid = $order["status"] === "delivered" && $order["payment_status"] === "paid";
+            $settled = $order["status"] === "refunded" && $this->hasItemReturns($oid);
+            need(($paid || $settled) && !$order["stock_released"],
                 "مرجوعی قلم فقط برای سفارش تحویل‌شده و پرداخت‌شده قابل ثبت است.", 409);
             $case = $this->db->get(
                 "SELECT r.*,i.product_id,i.qty ordered_quantity,i.line_total
@@ -146,7 +169,7 @@ trait HandlesReturns
                     $this->db->run("UPDATE order_item_returns SET item_condition=?,received_at=? WHERE id=?",
                         [$condition, dt(), $id]);
                 } elseif ($operation === "refund-item-return") {
-                    if (!$this->recordItemRefund($order, $case, $data)) {
+                    if (!$this->recordItemRefund($order, $case, $data, $actor)) {
                         return $this->order($oid, $session, true);
                     }
                 } else {
@@ -158,7 +181,7 @@ trait HandlesReturns
         });
     }
 
-    private function recordItemRefund(array $order, array $case, array $data): bool
+    private function recordItemRefund(array $order, array $case, array $data, array $actor): bool
     {
         need($case["received_at"] !== null && ($data["confirmed"] ?? false) === true,
             "پس از دریافت کالا، بازپرداخت واقعی را تأیید کنید.", 409);
@@ -170,12 +193,10 @@ trait HandlesReturns
                 "بازپرداخت قبلاً با اطلاعات دیگری ثبت شده است.", 409);
             return false;
         }
-        $totalPreviouslyRefunded = (int)$this->db->get(
-            "SELECT COALESCE(SUM(amount),0) n FROM payments WHERE order_id=? AND method='refund'",
-            [$order["id"]],
-        )["n"];
+        $totalPreviouslyRefunded = $this->refundedAmount($order["id"]);
+        need(!$this->db->get("SELECT id FROM payments WHERE reference=?", [$reference]), "مرجع تکراری است.", 409);
         $lineLimit = intdiv((int)$case["line_total"] * (int)$case["quantity"], (int)$case["ordered_quantity"]);
-        $max = min((int)$order["subtotal"] - (int)$order["coupon_amount"], (int)$order["total_amount"] - 1);
+        $max = min((int)$order["subtotal"] - (int)$order["coupon_amount"], (int)$order["total_amount"]);
         need($amount <= $lineLimit && $totalPreviouslyRefunded + $amount <= $max,
             "مبلغ بیشتر از سقف بازپرداخت قلم یا مانده سفارش است.", 409);
         $payment = uid("refund-");
@@ -185,6 +206,13 @@ trait HandlesReturns
         );
         $this->db->run("UPDATE order_item_returns SET refund_payment_id=? WHERE id=?", [$payment, $case["id"]]);
         $this->ledger($order["id"], "item-refund:" . $case["id"], "برگشت وجه قلم سفارش", $amount, true);
+        if ($totalPreviouslyRefunded + $amount === (int)$order["total_amount"]) {
+            $this->db->run("UPDATE orders SET payment_status='refunded',status='refunded',updated_at=? WHERE id=?",
+                [dt(), $order["id"]]);
+            $this->audit($actor, "payment.refunded", $order["id"], [
+                "reference" => $reference, "amount" => $amount, "restock" => false,
+            ]);
+        }
         return true;
     }
 }

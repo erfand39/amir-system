@@ -47,6 +47,8 @@ function actor(Shop $shop, string $role, string $phone): array
 }
 
 $owner = actor($shop, "admin", "09111110001");
+require __DIR__ . "/factor-fixture.php";
+enrollFixture($shop, $owner, "Test-workflow-Long-8723");
 $manager = actor($shop, "manager", "09111110002");
 $buyer = actor($shop, "customer", "09111110003");
 $outsider = actor($shop, "customer", "09111110004");
@@ -59,6 +61,6 @@ $available = fn() => (int) $db->get("SELECT stock FROM products WHERE id=?", [$p
 $base = $available();
 $d = [
     "items" => [["kind" => "product", "id" => $pid, "qty" => 2]], "customer_name" => "Workflow Buyer",
-    "mobile" => "09111110003", "province" => "Kerman", "city" => "Kerman",
+    "mobile" => "09111110003", "province" => "کرمان", "city" => "Kerman",
     "address" => "Workflow fixture delivery address", "postal_code" => "7612345678", "payment_method" => "transfer",
 ];

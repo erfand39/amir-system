@@ -32,6 +32,8 @@ with tempfile.TemporaryDirectory(prefix="amir-workflow-") as temp:
 $cfg=read_config();$s=new Shop(new DB($cfg),$cfg);$s->init();
 $u=$s->register(['name'=>'HTTP Owner','phone'=>'09110000001','password'=>'Workflow-HTTP-Password'], 'admin');
 $session=$s->newSession($u['id']);$admin=new Admin($s);
+require "tests/factor-fixture.php";
+echo enrollFixture($s,$session,"Workflow-HTTP-Password")[0].PHP_EOL;
 $admin->settings(["cod_enabled"=>true, "checkout_paused"=>false],$session);
 foreach ([1,2] as $qty) {
     $p=$admin->save('products',['title'=>'HTTP Test Product '.$qty, 'slug'=>'http-qa-'.$qty,
@@ -41,6 +43,7 @@ foreach ([1,2] as $qty) {
 }
 '''
     pids = subprocess.check_output(php + ["-r", init], cwd=root, env=env, text=True).splitlines()
+    recovery = pids.pop(0)
     assert len(pids) == 2, pids
     with open(temp + "/server.log", "w+") as log:
         proc = subprocess.Popen(php + ["-S", f"127.0.0.1:{port}", "php/router.php"], cwd=root,
@@ -74,7 +77,7 @@ foreach ([1,2] as $qty) {
 
         def payload(pid):
             return {"items": [{"id": pid, "qty": 1}], "customer_name": "Guest Checkout", "mobile": "09110000002",
-                    "province": "Kerman", "city": "Kerman", "address": "Guest checkout test address",
+                    "province": "کرمان", "city": "Kerman", "address": "Guest checkout test address",
                     "postal_code": "7612345678", "payment_method": "cod"}
 
         def race(tasks):
@@ -112,8 +115,10 @@ foreach ([1,2] as $qty) {
             assert result(call(guest, "orders/recover", {"key": key}, csrf))["id"] == order["id"]
             print("PASS: parallel duplicate HTTP submissions return one order and reserve one unit")
 
-            result(call(guest, "auth/register", {"name": "Guest Checkout", "phone": "09110000002",
-                                                "password": "Workflow-Buyer-Password"}, csrf))
+            signup = {"name": "Guest Checkout", "phone": "09110000002", "password": "Workflow-Buyer-Password"}
+            first = result(call(guest, "auth/register", signup, csrf))
+            assert first == result(call(guest, "auth/register", signup, csrf))
+            result(call(guest, "auth/login", signup, csrf))
             account = result(call(guest, "bootstrap"))
             assert account["user"] and account["csrf"] != csrf
             assert result(call(guest, "orders"))[0]["id"] == order["id"]
@@ -124,7 +129,7 @@ foreach ([1,2] as $qty) {
 
             admin = client()
             csrf = result(call(admin, "bootstrap"))["csrf"]
-            result(call(admin, "auth/login", {"phone": "09110000001", "password": "Workflow-HTTP-Password"}, csrf))
+            result(call(admin, "auth/login", {"phone": "09110000001", "password": "Workflow-HTTP-Password", "factor_code": recovery}, csrf))
             assert result(call(admin, "admin/health"))["integrity_ok"]
             print("PASS: reconciled stock and order records after concurrent HTTP requests")
         except BaseException:

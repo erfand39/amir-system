@@ -71,6 +71,11 @@ $matches = $s->products($filters);
 check(in_array($item["id"], array_column($matches["items"], "id"), true), "combined filters include exact price");
 check($s->products(["max" => "0"])["total"] === $s->products(["max" => "۰"])["total"], "zero price works in both scripts");
 check($s->products(["max" => "0"])["total"] === 0, "zero upper price bound is applied");
+$db->run("UPDATE products SET specs_json=? WHERE id=?", [
+    encode_json(["سایز" => "۶ اینچ", "امپدانس" => "۴ اهم", "توان اسمی (RMS)" => "۸۲.۵ وات"]), $item["id"]
+]);
+check($s->products(["q" => "FIX‌TURE", "size" => "5,6", "ohm" => "4", "rms" => "۸۲-۸۳"])["total"] === 1 &&
+    $s->products(["rms" => "83-90"])["total"] === 0, "SQL Persian search, numeric range and multiple specs");
 $first = $s->products(["sort" => "rating", "limit" => 2])["items"];
 $second = $s->products(["sort" => "rating", "limit" => 1, "page" => 2])["items"];
 check($first[1]["id"] === $second[0]["id"], "stable ordering across pages");
@@ -95,7 +100,14 @@ $u = $s->register(
     "admin",
 );
 $session = $s->newSession($u["id"]);
+require __DIR__ . "/factor-fixture.php";
+enrollFixture($s, $session, "Contract-only-long-password");
 $admin = new Admin($s);
+$publicSignup = ["name" => "Duplicate", "phone" => $u["phone"], "password" => "Different-password-992"];
+$beforeUser = $db->get("SELECT * FROM users WHERE id=?", [$u["id"]]);
+$signup = fn($body) => $api->handle("POST", "auth/register", $body, [], $homeSession);
+check($signup($publicSignup) === $signup(["phone" => "09180000019"] + $publicSignup)
+    && $db->get("SELECT * FROM users WHERE id=?", [$u["id"]]) === $beforeUser, "Signup privacy preserves existing account");
 $p = $db->get("SELECT * FROM products LIMIT 1");
 $db->run(
     "UPDATE products SET price_toman=1000000,stock=5,active=1 WHERE id=?",
@@ -255,6 +267,11 @@ check(
     ])["subtotal"] === 900000,
     "bundle components and discount",
 );
+$listing = $s->publicBundles()[0];
+check($listing["available"] && $listing["price"] === 900000 && count($listing["items"]) === 1, "Batch pricing matches checkout");
+$db->run("UPDATE products SET active=0 WHERE id=?", [$p["id"]]);
+check(!$s->publicBundles()[0]["available"], "Unavailable components block bundle");
+$db->run("UPDATE products SET active=1 WHERE id=?", [$p["id"]]);
 $s->cfg["merchant"] = "fixture-only";
 $online = $body;
 $online["items"][0]["qty"] = 1;

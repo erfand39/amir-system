@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 trait Reports
 {
+    private const EXPECTED_RETURNS = "o.status='refunded' AND o.stock_released=0 AND EXISTS (
+        SELECT 1 FROM order_items i WHERE i.order_id=o.id AND i.qty >
+        (SELECT COALESCE(SUM(r.quantity),0) FROM order_item_returns r WHERE r.order_item_id=i.id AND r.received_at IS NOT NULL))";
+
     public function overview(array $s): array
     {
         $this->shop->admin($s);
@@ -17,7 +21,7 @@ trait Reports
                 "unknown_payments" => "SELECT COUNT(*) n FROM orders o WHERE o.payment_status='unpaid' AND EXISTS (
                     SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.authority IS NULL
                     AND (p.status='unknown' OR (p.status='requesting' AND p.updated_at<=?)))",
-                "returns_expected" => "SELECT COUNT(*) n FROM orders WHERE status='refunded' AND stock_released=0",
+                "returns_expected" => "SELECT COUNT(*) n FROM orders o WHERE " . self::EXPECTED_RETURNS,
                 "shipping_exceptions" => "SELECT COUNT(*) n FROM shipment_exceptions x JOIN orders o ON o.id=x.order_id
                     WHERE o.status='shipped' AND x.state IN ('failed','returned')",
                 "low_stock" =>
@@ -189,7 +193,7 @@ trait Reports
                         AND (p.status='unknown' OR (p.status='requesting' AND p.updated_at<=?)))";
                     $args[] = later(-120);
                 } elseif ($status === "return_expected") {
-                    $filters[] = "o.status='refunded' AND o.stock_released=0";
+                    $filters[] = self::EXPECTED_RETURNS;
                 } elseif ($status !== "") {
                     $filters[] = "o.status=?";
                     $args[] = $status;

@@ -29,6 +29,7 @@ final class Shop
     public function __construct(DB $db, array $cfg, ?Closure $smsTransport = null)
     {
         $this->db = $db;
+        if ($db->driver === "sqlite") self::registerCatalogFunctions($db->pdo);
         $this->cfg = $cfg;
         $this->sms = new SmsService($db, $cfg["sms"], $smsTransport);
     }

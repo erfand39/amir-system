@@ -102,7 +102,7 @@ final class AdminFactor
 
     public function manage(array $data, array $session): array
     {
-        $user = $this->shop->admin($session);
+        $user = $this->shop->staffAccount($session);
         $id = $user["id"];
         $db = $this->shop->db;
         $this->shop->rate("mfa:" . $id, 10, 15);

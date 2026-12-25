@@ -3,7 +3,48 @@ declare(strict_types=1);
 
 trait QuotesCart
 {
+    public function publicBundles(): array
+    {
+        $rows = $this->db->all("SELECT * FROM bundles WHERE active=1 ORDER BY title,id");
+        if (!$rows) return [];
+        $store = $this->setting("store");
+        $freight = ($store["shipping_mode"] ?? "") === "weight" ? $this->setting("freight", null) : null;
+        $grams = $freight ? "w.grams" : "NULL AS grams";
+        $join = $freight ? "LEFT JOIN shipping_weights w ON w.product_id=p.id" : "";
+        $parts = $products = $weights = [];
+        foreach ($this->db->all(
+            "SELECT i.bundle_id,i.product_id,i.qty,p.title,p.price_toman,p.stock,p.active,$grams
+             FROM bundle_items i JOIN bundles b ON b.id=i.bundle_id JOIN products p ON p.id=i.product_id
+             $join WHERE b.active=1 ORDER BY i.bundle_id,i.product_id",
+        ) as $line) {
+            $pid = $line["product_id"];
+            $parts[$line["bundle_id"]][] = ["product_id" => $pid, "qty" => $line["qty"]];
+            $products[$pid] = ["id" => $pid, "price" => (int)$line["price_toman"]] + $line;
+            $weights[$pid] = $line["grams"];
+        }
+        foreach ($rows as &$row) {
+            $key = $row["id"];
+            $row["items"] = $parts[$key] ?? [];
+            $data = ["items" => [["kind" => "bundle", "id" => $key, "qty" => 1]]];
+            try {
+                $snapshot = compact("store", "freight", "weights", "products") + ["bundle" => $row];
+                $row["price"] = $this->calculateQuote($data, false, $snapshot)["subtotal"];
+                $row["available"] = true;
+            } catch (HttpError $e) {
+                $row["price"] = null;
+                $row["available"] = false;
+            }
+        }
+        return $rows;
+    }
+
     public function quote(array $d, bool $locked = false): array
+    {
+        return $this->calculateQuote($d, $locked, null);
+    }
+
+    // Only publicBundles can supply a snapshot. Checkout always reads live inventory.
+    private function calculateQuote(array $d, bool $locked, ?array $snapshot): array
     {
         $items = $d["items"] ?? null;
         need(
@@ -25,8 +66,8 @@ trait QuotesCart
         $display = [];
         $lines = [];
         $subtotal = 0;
-        $products = [];
-        $bundles = [];
+        $products = $snapshot["products"] ?? [];
+        $bundles = $snapshot ? [$snapshot["bundle"]["id"] => $snapshot["bundle"]] : [];
         foreach ($items as $item) {
             $qty = integer_value(
                 $item["qty"] ?? ($item["quantity"] ?? null),
@@ -45,7 +86,7 @@ trait QuotesCart
                         [$key],
                     );
                 need($b, "این پکیج برای خرید فعال نیست.", 409);
-                $parts = $this->db->all(
+                $parts = $snapshot["bundle"]["items"] ?? $this->db->all(
                     "SELECT * FROM bundle_items WHERE bundle_id=? ORDER BY product_id" .
                         ($locked && $this->db->driver === "mysql" ? " FOR UPDATE" : ""),
                     [$key],
@@ -108,20 +149,20 @@ trait QuotesCart
                 $subtotal += $line["line_total"];
             }
         }
-        $prices = array_column($products, "price", "id");
+        $prices = $snapshot ? [] : array_column($products, "price", "id");
         need($subtotal <= 1000000000000, "مبلغ کالاها از سقف سفارش بیشتر است.");
         ksort($required);
         foreach ($required as $pid => $qty) {
-            $p = $locked
+            $p = $snapshot ? $products[$pid] : ($locked
                 ? $this->db->lock("SELECT * FROM products WHERE id=?", [$pid])
-                : $this->db->get("SELECT * FROM products WHERE id=?", [$pid]);
+                : $this->db->get("SELECT * FROM products WHERE id=?", [$pid]));
             need(
                 $p && (int) $p["active"] === 1 && (int) $p["stock"] >= $qty,
                 $p ? "موجودی «" . $p["title"] . "» کافی نیست." : "یکی از کالاهای سبد دیگر در دسترس نیست.",
                 409,
             );
             need(
-                (int) $p["price_toman"] === $prices[$pid],
+                $snapshot !== null || (int) $p["price_toman"] === $prices[$pid],
                 "قیمت «" . $p["title"] . "» تغییر کرده است؛ سبد را بررسی کنید.",
                 409,
             );
@@ -161,9 +202,10 @@ trait QuotesCart
             }
             $discount = min($subtotal, $discount);
         }
-        $settings = $this->setting("store");
+        $settings = $snapshot["store"] ?? $this->setting("store");
         $delivery = ($settings["shipping_mode"] ?? "") === "weight"
-            ? Freight::quote($this, $required, $d, $locked)
+            ? ($snapshot ? Freight::calculate($required, "", $snapshot["freight"], $snapshot["weights"])
+                : Freight::quote($this, $required, $d, $locked))
             : CheckoutPolicy::shipping($settings, $subtotal);
         $shipping = $delivery["amount"];
         $service = null;

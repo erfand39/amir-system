@@ -5,30 +5,41 @@ trait ManagesAccounts
 {
     public function rate(string $key, int $limit = 8, int $minutes = 15): void
     {
-        $this->db->tx(function () use ($key, $limit, $minutes) {
-            $k = hash("sha256", $key);
-            $r = $this->db->lock("SELECT * FROM rate_limits WHERE id=?", [$k]);
-            if (!$r || $r["window_end"] < dt()) {
-                if ($r) {
-                    $this->db->run("DELETE FROM rate_limits WHERE id=?", [$k]);
-                }
-                $this->db->run(
-                    "INSERT INTO rate_limits(id,hits,window_end) VALUES(?,?,?)",
-                    [$k, 1, later($minutes * 60)],
-                );
-            } else {
-                need(
-                    (int) $r["hits"] < $limit,
-                    "تعداد تلاش‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.",
-                    429,
-                );
-                $this->db->run(
-                    "UPDATE rate_limits SET hits=hits+1 WHERE id=?",
-                    [$k],
-                );
-            }
-        });
+        $id = hash("sha256", $key);
+        $now = dt();
+        $insert = "INSERT INTO rate_limits(id,hits,window_end) VALUES(?,1,?) ";
+        // A saturated window changes no rows. PDO uses affected rows (not FOUND_ROWS).
+        if ($this->db->driver === "mysql") {
+            $changed = $this->db->run($insert . "ON DUPLICATE KEY UPDATE
+                hits=CASE WHEN window_end<? THEN 1 WHEN hits<? THEN hits+1 ELSE hits END,
+                window_end=IF(window_end<?,VALUES(window_end),window_end)",
+                [$id, later($minutes * 60), $now, $limit, $now]);
+        } else {
+            $changed = $this->db->run($insert . "ON CONFLICT(id) DO UPDATE SET
+                hits=CASE WHEN window_end<? THEN 1 ELSE hits+1 END,
+                window_end=CASE WHEN window_end<? THEN excluded.window_end ELSE window_end END
+                WHERE window_end<? OR hits<CAST(? AS INTEGER)",
+                [$id, later($minutes * 60), $now, $now, $now, $limit]);
+        }
+        need($changed > 0, "تعداد تلاش‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید.", 429);
     }
+
+    public function limitTraffic(string $ip): void
+    {
+        // Only the site-wide quota may be delegated to an explicitly configured edge.
+        if (amir_env("AMIR_EDGE_RATE_LIMIT") === "true") return;
+        $key = "http-ip:" . $ip;
+        if (function_exists("apcu_enabled") && apcu_enabled()) {
+            $bucket = hash("sha256", __DIR__ . $key . ":" . intdiv(time(), 60));
+            $count = apcu_inc($bucket, 1, $ok, 65);
+            if ($ok) {
+                need($count <= 600, "تعداد درخواست‌ها زیاد است. کمی بعد دوباره تلاش کنید.", 429);
+                return;
+            }
+        }
+        $this->rate($key, 600, 1);
+    }
+
     public function session($token, bool $touch = true)
     {
         if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/', $token)) {
@@ -55,7 +66,7 @@ trait ManagesAccounts
         if ($s["user_id"] && !$u) {
             return null;
         }
-        if ($touch) {
+        if ($touch && $s["last_seen"] < later(-min(300, $this->cfg["idle_minutes"] * 10))) {
             $this->db->run("UPDATE sessions SET last_seen=? WHERE id=?", [dt(), $s["id"]]);
         }
         $s["user"] = public_user($u);
@@ -89,7 +100,7 @@ trait ManagesAccounts
         need(!empty($s["user"]), "برای ادامه وارد حساب شوید.", 401);
         return $s["user"];
     }
-    public function admin($s, bool $owner = false): array
+    public function staffAccount($s, bool $owner = false): array
     {
         $u = $this->user($s);
         need(
@@ -101,7 +112,16 @@ trait ManagesAccounts
         );
         return $u;
     }
-    public function register(array $d, string $role = "customer"): array
+    public function admin($s, bool $owner = false): array
+    {
+        $user = $this->staffAccount($s, $owner);
+        need($this->db->get(
+            "SELECT s.id FROM sessions s JOIN settings f ON f.id=? WHERE s.id=? AND s.user_id=?",
+            ["mfa:" . $user["id"], $s["id"], $user["id"]],
+        ), "برای دسترسی به مدیریت، ورود دومرحله‌ای را در حساب خود فعال کنید.", 403);
+        return $user;
+    }
+    public function register(array $d, string $role = "customer", bool $private = false): ?array
     {
         $name = txt($d["name"] ?? "", 2, 120);
         $phone = mobile($d["phone"] ?? "");
@@ -110,23 +130,25 @@ trait ManagesAccounts
             "شماره همراه را به‌صورت ۱۱ رقمی وارد کنید.",
         );
         $password = pw_hash($d["password"] ?? null);
-        return $this->db->tx(function () use ($name, $phone, $password, $role) {
-            need(
-                !$this->db->get("SELECT id FROM users WHERE phone=?", [$phone]),
-                "این شماره همراه قبلاً ثبت شده است.",
-                409,
-            );
+        return $this->db->tx(function () use ($name, $phone, $password, $role, $private) {
+            if (!$private && $this->db->get("SELECT id FROM users WHERE phone=?", [$phone])) {
+                throw new HttpError("امکان ساخت حساب با این مشخصات وجود ندارد.", 400);
+            }
             $id = uid("usr-");
+            // A racing signup gets the same public response and cannot modify an existing account.
+            $conflict = !$private ? "" : ($this->db->driver === "mysql"
+                ? " ON DUPLICATE KEY UPDATE id=id" : " ON CONFLICT(phone) DO NOTHING");
             $this->db->run(
-                "INSERT INTO users(id,name,phone,password_hash,role,active,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+                "INSERT INTO users(id,name,phone,password_hash,role,active,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)" . $conflict,
                 [$id, $name, $phone, $password, $role, 1, dt(), dt()],
             );
+            if ($private) return null;
             return public_user(
                 $this->db->get("SELECT * FROM users WHERE id=?", [$id]),
             );
         });
     }
-    public function login(array $d, string $ip): array
+    public function login(array $d, string $ip, ?callable $rotate = null): array
     {
         $m = mobile($d["phone"] ?? "");
         $this->rate("login-ip:" . $ip, 25, 15);
@@ -140,7 +162,11 @@ trait ManagesAccounts
                 'pbkdf2_sha256$600000$unmatched$' . str_repeat("0", 64),
         );
         need($u && $valid, "شماره همراه یا رمز عبور نادرست است.", 401);
-        (new AdminFactor($this))->verifyLogin($u, $d["factor_code"] ?? null);
-        return public_user($u);
+        // Keep failed attempts counted, but serialize factor verification and session issuance.
+        return $this->db->tx(function () use ($u, $d, $rotate) {
+            (new AdminFactor($this))->verifyLogin($u, $d["factor_code"] ?? null);
+            $user = public_user($u);
+            return $rotate ? array_merge(["user" => $user], $rotate($u["id"])) : $user;
+        });
     }
 }

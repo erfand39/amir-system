@@ -1,0 +1,39 @@
+name: Store checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        php: ["8.2", "8.3"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, sqlite3, mbstring, curl, openssl, zip
+          coverage: none
+      - run: npm ci
+      - run: npm test
+      - name: PHP syntax and isolated SQLite suites
+        run: |
+          find php public tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          for suite in tests/php-*.php; do php "$suite"; done
+      - name: HTTP workflows and concurrent checkout
+        run: |
+          python3 tests/http-security.py
+          python3 tests/http-workflow.py
+      - name: Check Limoo packaging
+        run: python3 scripts/limoo-release.py "$RUNNER_TEMP/limoo.zip"

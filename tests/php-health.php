@@ -78,6 +78,8 @@ $u = $s->register(
     "admin",
 );
 $session = $s->newSession($u["id"]);
+require __DIR__ . "/factor-fixture.php";
+enrollFixture($s, $session, "Health-test-only-9327");
 $p = $db->get("SELECT * FROM products WHERE active=1 AND stock>=2 LIMIT 1");
 $body = [
     "items" => [["id" => $p["id"], "qty" => 1]],

@@ -1,6 +1,17 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . "/workflow-fixture.php";
+enrollFixture($shop, $manager, "Test-workflow-Long-8723");
+foreach (["a/b", "a#b", "a?b", "a b", "a%2fb", ".."] as $slug) {
+    check(rejects(400, fn() => route_slug($slug)), "Invalid path segment rejected");
+}
+check(route_slug("ضبط‌خودرو-2") === "ضبط‌خودرو-2", "Persian slug preserved");
+check(rejects(400, fn() => $shop->address(["province" => "unknown"] + $d)), "Province mandatory for all shipping modes");
+$shop->rate("quota-fixture", 1, 1);
+check(rejects(429, fn() => $shop->rate("quota-fixture", 1, 1)), "Quota enforced on both engines");
+$db->run("UPDATE rate_limits SET window_end=? WHERE id=?", [later(-5), hash("sha256", "quota-fixture")]);
+$shop->rate("quota-fixture", 1, 1);
+check(rejects(429, fn() => $shop->rate("quota-fixture", 1, 1)), "Quota resets after expiry");
 // The quote and the final reservation must use the same checkout rules.
 $settings = fn($values) => $call("PUT", "admin/settings", $values, $owner);
 $before = $shop->cfg;
@@ -94,7 +105,9 @@ check(rejects(409, fn() => $call("POST", $expiringPath . "/status", ["status" =>
 $shop->expire();
 $shop->expire();
 check($shop->order($expiring["id"], $buyer)["status"] === "expired" && $available() === $base, "Cash reservation expiry releases stock exactly once");
+$settings(["shipping_mode" => "free"]);
 $cod = $shop->createOrder($d, $buyer, "test-workflow-cod-000001");
+$settings(["shipping_mode" => "threshold"]);
 $codPath = "admin/orders/" . $cod["id"];
 $call("POST", $codPath . "/status", ["status" => "processing"], $manager);
 check($shop->order($cod["id"], $buyer)["expires_at"] === null, "Packing clears the cash reservation deadline");
@@ -278,5 +291,36 @@ check($result["payment_status"] === "paid" && (int)$result["item_returns"][0]["r
 $call("POST", $returnPath, array_replace($return, ["return_id" => "item-return-fixture-damaged"]), $owner);
 $call("POST", $codPath . "/receive-item-return", ["return_id" => "item-return-fixture-damaged", "condition" => "damaged"], $owner);
 check($available() === $stockBeforeReturn + 1, "Damaged returns stay out of sellable inventory");
+$last = array_replace($refund, ["return_id" => "item-return-fixture-damaged", "reference" => "COD-LAST-REFUND"]);
+check(rejects(409, fn() => $call("POST", $refundPath, ["amount" => $last["amount"] + 1] + $last, $owner)), "No overrefund");
+$call("POST", $refundPath, $last, $owner);
+$settled = $call("POST", $refundPath, $last, $owner);
+check($settled["status"] === "refunded" && !$settled["refund_balance"] &&
+    rejects(409, fn() => $shop->receiveReturn($cod["id"], ["confirmed" => true], $owner)) &&
+    $available() === $stockBeforeReturn + 1, "Final item settles exactly once without a second restock");
+
+$settings(["shipping_mode" => "flat", "shipping_fee" => 35000]);
+$d["payment_method"] = "transfer";
+unset($d["expected_total"]);
+$extra = $shop->createOrder($d, $buyer, "test-workflow-balance-001");
+$shop->recordPayment($extra["id"], ["reference" => "PAID-EXTRA-001"], $owner);
+$extraPath = "admin/orders/" . $extra["id"];
+foreach ([["status" => "processing"], ["status" => "shipped", "tracking_code" => "POST-99105"] + $shipping, ["status" => "delivered"]] as $update) {
+    $call("POST", "$extraPath/status", $update, $owner);
+}
+$case = ["return_id" => "balance-fixture-001"];
+$call("POST", "$extraPath/create-item-return", $case + ["item_id" => $extra["items"][0]["id"], "quantity" => 2] + $return, $owner);
+$call("POST", "$extraPath/receive-item-return", $case + $receipt, $owner);
+$partial = $call("POST", "$extraPath/refund-item-return", $case + ["amount" => $extra["subtotal"], "reference" => "ITEM-EXTRA-001"] + $refund, $owner);
+$final = ["reference" => "FINAL-EXTRA-001", "confirmed" => true, "amount" => 35000];
+check($partial["refund_balance"] === 35000 &&
+    rejects(409, fn() => $shop->refund($extra["id"], ["amount" => 35001] + $final, $owner)), "Fee balance must match");
+$shop->refund($extra["id"], $final, $owner);
+check($shop->refund($extra["id"], $final, $owner)["refund_balance"] === 0 && $available() === $stockBeforeReturn + 1, "Settle balance once");
+$db->run("UPDATE idempotency_keys SET created_at=? WHERE order_id=?", [later(-31 * 86400), $extra["id"]]);
+check($shop->pruneExpiredState()["idempotency_keys"] === 1 &&
+    rejects(409, fn() => $shop->createOrder($d, $buyer, "test-workflow-balance-001")) &&
+    $call("POST", "orders/recover", ["key" => "test-workflow-balance-001"], $buyer)["id"] === $extra["id"],
+    "Pruned order key still prevents duplicate orders and supports recovery");
 check(health_report($shop)["integrity_ok"], "Inventory, payments, shipments and journals reconcile at the end");
 echo "Workflow checks passed: $checks\n";

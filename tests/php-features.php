@@ -2,7 +2,8 @@
 declare(strict_types=1);
 require __DIR__ . "/workflow-fixture.php";
 
-putenv("AMIR_MFA_KEY=" . bin2hex(random_bytes(32)));
+check(rejects(403, fn() => $call("GET", "admin/overview", [], $manager)) &&
+    $call("GET", "bootstrap", [], $manager)["mfa_required"], "Manager restricted until enrollment");
 $login = ["phone" => $manager["user"]["phone"], "password" => "Test-workflow-Long-8723"];
 $factor = fn($body, $session) => $call("POST", "auth/factor", $body, $session);
 $signIn = fn($code) => $call("POST", "auth/login", $login + ["factor_code" => $code], []);
@@ -27,6 +28,8 @@ $factor(["action" => "disable", "code" => $codes[1]] + $login, $manager);
 check(!$call("GET", "auth/factor", [], $manager)["enabled"], "Disable with password and second factor");
 
 $before = $db->all("SELECT * FROM products ORDER BY id");
+check(rejects(403, fn() => $call("GET", "admin/order-count", [], $manager)), "Disable locks the panel");
+enrollFixture($shop, $manager, $login["password"]);
 $enable = fn() => $call("PUT", "admin/settings", ["shipping_mode" => "weight", "checkout_paused" => false], $owner);
 check(rejects(409, $enable), "Cannot enable without rates");
 check(rejects(403, fn() => $call("GET", "admin/shipping", [], $manager)), "Only owner can edit rates");
@@ -50,6 +53,7 @@ $q = $shop->quote($d);
 check($q["shipping_amount"] === 90 && $q["shipping"]["grams"] === 1000, "Exact kg boundary");
 $bundle = $call("POST", "admin/bundles", ["title" => "Fixture bundle", "discount_bps" => 0,
     "items" => [["product_id" => $pid, "qty" => 1]], "active" => true], $manager);
+check($shop->publicBundles()[0]["available"], "Batched bundle listing uses freight weights");
 $combined = $shop->quote(["items" => [$d["items"][0], ["id" => $bundle["id"], "kind" => "bundle", "qty" => 1]]] + $d);
 check($combined["shipping"]["grams"] === 1500 && $combined["shipping_amount"] === 110, "Bundle plus standalone weight");
 check(rejects(409, fn() => $shop->createOrder($d, $buyer, uid())), "Weight checkout requires expected amount");

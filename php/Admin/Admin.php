@@ -84,11 +84,7 @@ final class Admin
                 return $this->saveProduct($d, $key, $actor);
             }
             if (in_array($kind, ["categories", "brands", "vehicles"], true)) {
-                $slug = txt($d["slug"] ?? "", 1, 180);
-                need(
-                    !preg_match("#[\s/?<>\#]#", $slug),
-                    "نشانی کوتاه معتبر نیست.",
-                );
+                $slug = route_slug($d["slug"] ?? "");
                 $v = [
                     txt($d["title"] ?? "", 2, 160),
                     $slug,
@@ -121,7 +117,7 @@ final class Admin
                 );
                 $v = [
                     txt($d["title"] ?? "", 2, 255),
-                    txt($d["slug"] ?? $id, 1, 180),
+                    route_slug($d["slug"] ?? $id),
                     txt($d["description"] ?? "", 0, 10000),
                     integer_value($d["discount_bps"] ?? 0, 0, 5000),
                     !empty($d["active"]) ? 1 : 0,
@@ -208,7 +204,7 @@ final class Admin
             } elseif ($kind === "articles") {
                 $v = [
                     txt($d["title"] ?? "", 3, 255),
-                    txt($d["slug"] ?? $id, 1, 180),
+                    route_slug($d["slug"] ?? $id),
                     txt($d["summary"] ?? "", 0, 1000),
                     txt($d["body"] ?? "", 10, 50000),
                     txt($d["category"] ?? "راهنما", 1, 80),

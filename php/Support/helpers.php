@@ -58,6 +58,13 @@ function txt($s, int $min = 0, int $max = 500): string
     need($len >= $min && $len <= $max, "طول متن واردشده معتبر نیست.");
     return $s;
 }
+function route_slug(mixed $value): string
+{
+    $slug = txt($value, 1, 180);
+    need(preg_match('/\A[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_.\x{200C}-]*\z/u', $slug),
+        "نشانی کوتاه را با حروف، اعداد، خط تیره یا زیرخط و بدون فاصله وارد کنید.");
+    return $slug;
+}
 function calendar_stamp($value, bool $endOfDay = false): string
 {
     need(

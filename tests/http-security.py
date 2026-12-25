@@ -24,6 +24,9 @@ with tempfile.TemporaryDirectory(prefix='amir-security-') as tmp:
   for path,mime in [('/assets/Vazirmatn.woff2','font/woff2'),('/images/sound-stage-720.jpg','image/jpeg'),('/offline.html','text/html'),('/404.html','text/html')]:
    data,headers=req(path)
    assert data and headers.get_content_type()==mime,(path,headers)
+  for path in ['/api/bootstrap?view=1&home=1','/api/products','/api/bundles']:
+   raw,h=req(path);assert not h.get('Set-Cookie');count+=1
+  req('/api/contact','POST',{}, {},419)
   raw,h=req('/api/bootstrap');csrf=json.loads(raw)['data']['csrf']
   assert h.get('Cache-Control')=='no-store' and 'object-src' in h.get('Content-Security-Policy','')
   cookie=h.get('Set-Cookie','');assert 'HttpOnly' in cookie and 'SameSite=Lax' in cookie;count+=2
@@ -33,6 +36,7 @@ with tempfile.TemporaryDirectory(prefix='amir-security-') as tmp:
   req('/api/contact','POST',[],{'X-CSRF-Token':csrf},400)
   req('/api/contact','POST',b'--multipart',{'X-CSRF-Token':csrf,'Content-Type':'multipart/form-data'},415)
   req('/api/contact','POST',b'x'*262145,{'X-CSRF-Token':csrf},413)
+  req('/api/contact','POST',{'phone':'09110000023','email':[]},{'X-CSRF-Token':csrf},400)
   req('/api/admin/overview',status=401)
   req('/api/products?q='+urllib.parse.quote("' OR 1=1 --"))
   req('/api/auth//login','POST',{}, {'X-CSRF-Token':csrf},400)

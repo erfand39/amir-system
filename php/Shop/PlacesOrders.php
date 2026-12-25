@@ -9,6 +9,8 @@ trait PlacesOrders
         need(preg_match('/^09\d{9}$/', $m), "شماره همراه معتبر نیست.");
         $postal = en($d["postal_code"] ?? "");
         need(preg_match('/^\d{10}$/', $postal), "کد پستی باید ۱۰ رقم باشد.");
+        $province = txt($d["province"] ?? "", 2, 80);
+        need(in_array($province, Freight::PROVINCES, true), "استان مقصد را انتخاب کنید.");
         return [
             "customer_name" => txt(
                 $d["customer_name"] ?? ($d["name"] ?? ""),
@@ -16,7 +18,7 @@ trait PlacesOrders
                 120,
             ),
             "mobile" => $m,
-            "province" => txt($d["province"] ?? "", 2, 80),
+            "province" => $province,
             "city" => txt($d["city"] ?? "", 2, 80),
             "address" => txt($d["address"] ?? "", 10, 1000),
             "postal_code" => $postal,
@@ -27,7 +29,7 @@ trait PlacesOrders
         need($o, "سفارش پیدا نشد.", 404);
         need(
             ($o["user_id"] !== null && $o["user_id"] === ($s["user"]["id"] ?? null)) ||
-                ($o["user_id"] === null && $o["guest_session_id"] === $s["id"]),
+                ($o["user_id"] === null && !empty($s["id"]) && $o["guest_session_id"] === $s["id"]),
             "اجازه دسترسی به این سفارش را ندارید.",
             403,
         );
@@ -64,6 +66,7 @@ trait PlacesOrders
             (bool) $this->db->get("SELECT id FROM payments WHERE order_id=? AND status IN ('requesting','unknown') LIMIT 1", [$oid]);
         unset($o["quote_json"], $o["guest_session_id"]);
         if ($admin) {
+            $o["refund_balance"] = (int)$o["total_amount"] - $this->refundedAmount($oid);
             $o["item_returns"] = $this->db->all(
                 "SELECT r.*,i.title,p.amount refund_amount,p.reference refund_reference
                  FROM order_item_returns r JOIN order_items i ON i.id=r.order_item_id
@@ -124,6 +127,12 @@ trait PlacesOrders
             ],
         );
     }
+    // The primary key remains a replay guard after maintenance drops the short-lived response cache.
+    public static function scopedOrderId(string $scope): string
+    {
+        return "ord-k" . substr(hash("sha256", $scope), 0, 32);
+    }
+
     public function createOrder(array $d, array $s, string $key): array
     {
         need(
@@ -144,6 +153,8 @@ trait PlacesOrders
                 );
                 return $this->order($p["order_id"], $s);
             }
+            need(!$this->db->get("SELECT id FROM orders WHERE id=?", [self::scopedOrderId($scope)]),
+                "مهلت تکرار این سفارش گذشته است. سفارش قبلی را پیگیری کنید.", 409);
             return null;
         };
         if ($old = $previous()) {
@@ -194,7 +205,7 @@ trait PlacesOrders
                         409,
                     );
                 }
-                $oid = uid("ord-");
+                $oid = self::scopedOrderId($scope);
                 $tracking = strtoupper(uid("AS-"));
                 $this->db->run(
                     "INSERT INTO orders(id,tracking_code,user_id,guest_session_id,customer_name,mobile,province,city,address,postal_code,status,payment_method,payment_status,subtotal,coupon_amount,shipping_amount,service_amount,total_amount,coupon_id,stock_released,quote_json,created_at,updated_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",

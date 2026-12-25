@@ -32,7 +32,7 @@ final class API
             return Guides::page($parts[1], $s->setting("store"));
         }
         if ($route === "auth/factor") {
-            $actor = $s->admin($session);
+            $actor = $s->staffAccount($session);
             $factor = new AdminFactor($s);
             if ($method === "GET") return $factor->status($actor["id"]);
             if ($method === "POST") return $factor->manage($b, $session);
@@ -78,9 +78,11 @@ final class API
                 ),
                 "payment" => CheckoutPolicy::methods($store, $s->cfg),
                 "user" => $session["user"],
+                "mfa_required" => in_array($session["user"]["role"] ?? "", ["admin", "manager"], true)
+                    && !(new AdminFactor($s))->status($session["user"]["id"])["enabled"],
                 "sms_auth" => $smsReady,
                 "registration_unavailable" => $s->cfg["sms"]["auth"] && !$smsReady,
-                "checkout_scope" => hash(
+                "checkout_scope" => !$session["id"] ? null : hash(
                     "sha256",
                     $session["user"]["id"] ?? $session["id"],
                 ),
@@ -124,12 +126,11 @@ final class API
         if ($method === "POST" && $route === "auth/register") {
             need(!$s->cfg["sms"]["auth"], "برای ثبت‌نام، شماره همراه را با کد پیامکی تأیید کنید.", 409);
             $s->rate("register:" . $ip, 5, 60);
-            $u = $s->register($b);
-            return array_merge(["user" => $u], $rotate($u["id"]));
+            $s->register($b, private: true);
+            return ["message" => "برای ادامه با شماره و رمز حساب وارد شوید."];
         }
         if ($method === "POST" && $route === "auth/login") {
-            $u = $s->login($b, $ip);
-            return array_merge(["user" => $u], $rotate($u["id"]));
+            return $s->login($b, $ip, $rotate);
         }
         if ($method === "POST" && $route === "auth/logout") {
             $db->run("DELETE FROM sessions WHERE id=?", [$session["id"]]);
@@ -236,28 +237,7 @@ final class API
             return $s->product(rawurldecode($parts[1]));
         }
         if ($method === "GET" && $route === "bundles") {
-            $rows = $db->all(
-                "SELECT * FROM bundles WHERE active=1 ORDER BY title",
-            );
-            foreach ($rows as &$r) {
-                $r["items"] = $db->all(
-                    "SELECT product_id,qty FROM bundle_items WHERE bundle_id=?",
-                    [$r["id"]],
-                );
-                try {
-                    $quote = $s->quote([
-                        "items" => [
-                            ["kind" => "bundle", "id" => $r["id"], "qty" => 1],
-                        ],
-                    ]);
-                    $r["price"] = $quote["subtotal"];
-                    $r["available"] = true;
-                } catch (HttpError $e) {
-                    $r["price"] = null;
-                    $r["available"] = false;
-                }
-            }
-            return $rows;
+            return $s->publicBundles();
         }
         if ($method === "POST" && $route === "cart/quote") {
             $s->rate("quote:" . ($session["user"]["id"] ?? $session["id"]), 120, 1);
@@ -293,6 +273,19 @@ final class API
                     [$owner, $key],
                 );
             }
+            if (!$old) {
+                $old = $db->get("SELECT id order_id FROM orders WHERE id=?", [
+                    Shop::scopedOrderId(($owner ?? $session["id"]) . ":" . $key),
+                ]);
+            }
+            if (!$old && $owner) {
+                foreach ($db->all("SELECT id,guest_session_id FROM orders WHERE user_id=? AND id LIKE 'ord-k%'", [$owner]) as $row) {
+                    if ($row["id"] === Shop::scopedOrderId($row["guest_session_id"] . ":" . $key)) {
+                        $old = ["order_id" => $row["id"]];
+                        break;
+                    }
+                }
+            }
             return $old ? $s->order($old["order_id"], $session) : ["found" => false];
         }
         if ($method === "POST" && $parts[0] === "orders" && count($parts) === 3) {
@@ -322,6 +315,7 @@ final class API
         if ($method === "POST" && $route === "payment/recheck") {
             $s->rate("payment-check:" . ($session["user"]["id"] ?? $session["id"]), 10, 15);
             $isAdmin = in_array($session["user"]["role"] ?? "", ["admin", "manager"], true);
+            if ($isAdmin) $s->admin($session);
             return $this->payment->recheck(txt($b["order_id"] ?? "", 1, 64), $session, $isAdmin);
         }
         if ($method === "POST" && $route === "payment/request") {
@@ -377,9 +371,9 @@ final class API
             $s->rate("contact:" . $ip, 5, 60);
             $phone = mobile($b["phone"] ?? "");
             need(preg_match('/^09\d{9}$/', $phone), "شماره تماس معتبر نیست.");
-            $email = trim($b["email"] ?? "");
+            $email = txt($b["email"] ?? "", 0, 190);
             need(
-                !$email || filter_var($email, FILTER_VALIDATE_EMAIL),
+                $email === "" || filter_var($email, FILTER_VALIDATE_EMAIL),
                 "ایمیل معتبر نیست.",
             );
             $id = uid("contact-");
@@ -389,7 +383,7 @@ final class API
                     $id,
                     txt($b["name"] ?? "", 2, 120),
                     $phone,
-                    txt($email, 0, 190),
+                    $email,
                     txt($b["subject"] ?? "", 2, 120),
                     txt($b["message"] ?? "", 10, 5000),
                     "new",

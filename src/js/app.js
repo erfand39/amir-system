@@ -1,3 +1,7 @@
+import { createClient } from "./api-client.js";
+import { authPage, profilePage, provinceField } from "./account-pages.js";
+import { configuratorPage, contactPage, warrantyPage, blogPage } from "./store-pages.js";
+import { adminItemReturns } from "./item-returns.js";
 import { factorInput, factorPanel, freightEditor, freightData } from "./admin-tools.js";
 import { adminHeader, adminNav, adminTabs, dashboard, sectionsFor } from "./dashboard.js";
 import { paymentLabels, paymentChoices, summary, shippingSettings, maintenanceInfo, recentErrors, launchSummary, paymentFollowup } from "./checkout.js";
@@ -39,48 +43,7 @@ function toast(message, error = false) {
   $("#toast").append(node);
   setTimeout(() => node.remove(), 6000);
 }
-async function api(path, options = {}) {
-  const method = options.method || "GET";
-  let response;
-  try {
-    response = await fetch("/api/" + path, {
-      method,
-      credentials: "same-origin",
-      ...(typeof AbortSignal !== "undefined" && AbortSignal.timeout && (method === "GET" || path === "orders" || path === "orders/recover")
-        ? { signal: AbortSignal.timeout(25000) } : {}),
-      headers: {
-        Accept: "application/json",
-        ...(method === "GET"
-          ? {}
-          : {
-              "Content-Type": "application/json",
-              "X-CSRF-Token": boot?.csrf || "",
-            }),
-        ...(options.key ? { "Idempotency-Key": options.key } : {}),
-      },
-      ...(options.body !== undefined
-        ? { body: JSON.stringify(options.body) }
-        : {}),
-    });
-  } catch {
-    throw Object.assign(
-      new Error("ارتباط برقرار نشد. اتصال اینترنت را بررسی کنید."),
-      { network: true },
-    );
-  }
-  const r = await response.json().catch(() => null);
-  if (!response.ok || !r || r.status !== "success") {
-    if (response.status === 419 && path !== "bootstrap") {
-      boot = await api("bootstrap");
-    }
-    throw Object.assign(
-      new Error(r?.message || "پاسخ معتبر از فروشگاه دریافت نشد."),
-      { status: response.status, requestId: r?.request_id },
-    );
-  }
-  if (r.data?.csrf && boot) boot.csrf = r.data.csrf;
-  return r.data;
-}
+const api = createClient(() => boot, (next) => { boot = next; });
 function saveCart() {
   preferences.setItem("amir_cart_v2", JSON.stringify(cart));
   $$("[data-cart-badge]").forEach((x) => {
@@ -359,21 +322,8 @@ async function cartPage() {
   return `${head("سبد خرید و تکمیل سفارش")}${announcement(boot.store.banner_cart)}<div class="steps"><span class="${!delivery ? "active" : ""}">۱. بررسی سبد</span><span class="${delivery ? "active" : ""}">۲. اطلاعات تحویل</span><span>۳. ثبت و پرداخت</span></div><div class="cart-layout${delivery ? " delivery-layout" : ""}"><section>${
     !delivery
       ? `${quote.items.map((p, i) => `<article class="card cart-line"><img src="${esc(p.image || "/images/placeholder.svg")}" alt="${esc(p.title)}"><div><h3>${esc(p.title)}</h3><span class="small muted">${money(p.unit_price)} برای هر واحد</span></div><div class="stepper"><button data-cart-qty="${cart.findIndex((c) => c.id === p.id && (c.kind || "product") === p.kind)}" data-delta="-1" aria-label="کاهش تعداد">−</button><span>${num(p.qty)}</span><button data-cart-qty="${cart.findIndex((c) => c.id === p.id && (c.kind || "product") === p.kind)}" data-delta="1" aria-label="افزایش تعداد">+</button></div><div class="price line-price">${num(p.line_total)}<small>تومان</small></div><button class="icon-btn remove" data-remove="${cart.findIndex((c) => c.id === p.id && (c.kind || "product") === p.kind)}" aria-label="حذف ${esc(p.title)}">${icon("trash")}</button></article>`).join("")}<form id="coupon-form" class="card padded"><label class="small" for="coupon">کد تخفیف دارید؟</label><div class="coupon mt"><input id="coupon" name="coupon" value="${esc(coupon)}" placeholder="کد تخفیف" dir="ltr"><button class="btn secondary">بررسی کد</button></div>${quote.coupon_code ? `<p class="small stock-note mt">کد ${esc(quote.coupon_code)} معتبر است؛ تخفیف در مبلغ نهایی لحاظ شده است.</p>` : ""}<div class="form-error" role="alert"></div></form><form id="service-form" class="card padded mt">${select("service_id", "خدمات نصب", [["", "بدون خدمات نصب"], ...boot.services.map((s) => [s.id, `${s.title} — ${money(s.price_toman)}`])], serviceId)}<button class="btn secondary small">محاسبه خدمات</button><p class="small muted mt">درخواست نصب پس از ثبت، نیازمند هماهنگی زمان با فروشگاه است.</p></form>`
-      : `<form id="checkout-form" data-total="${quote.total_amount}" class="card padded"><h2>اطلاعات تحویل</h2>${deliveryAddresses.length ? select("saved_address", "انتخاب از آدرس‌های شما", [["", "آدرس جدید"], ...deliveryAddresses.map((a) => [a.id, a.name + " — " + a.city + "، " + a.address])], deliveryDraft.saved_address) : ""}<div class="form-grid">${field("customer_name", "نام و نام خانوادگی تحویل‌گیرنده", deliveryDraft.customer_name ?? boot.user?.name ?? "", "text", true)}${field("mobile", "شماره همراه", deliveryDraft.mobile ?? boot.user?.phone ?? "", "tel", true)}${quote.shipping?.mode === "weight" ? select("province", "استان", boot.provinces.map(p => [p,p]), quote.shipping.province, true) : field("province", "استان", deliveryDraft.province ?? "", "text", true)}${field("city", "شهر", deliveryDraft.city ?? "", "text", true)}${field("address", "آدرس کامل", deliveryDraft.address ?? "", "textarea", true, "wide")}${field("postal_code", "کد پستی ۱۰ رقمی", deliveryDraft.postal_code ?? "", "text", true)}</div>${!boot.user ? '<p class="small muted">برای پیگیری از دستگاه دیگر، <a href="/login" class="text-link">وارد حساب شوید</a> یا بعد از خرید در همین مرورگر حساب بسازید. در خرید مهمان، شماره پیگیری را نگه دارید.</p>' : ""}<aside class="checkout-help"><strong>پیش از ثبت سفارش</strong>${guideLinks("", true)}</aside>${paymentChoices(quote, deliveryDraft.payment_method)}</form>`
+      : `<form id="checkout-form" data-total="${quote.total_amount}" class="card padded"><h2>اطلاعات تحویل</h2>${deliveryAddresses.length ? select("saved_address", "انتخاب از آدرس‌های شما", [["", "آدرس جدید"], ...deliveryAddresses.map((a) => [a.id, a.name + " — " + a.city + "، " + a.address])], deliveryDraft.saved_address) : ""}<div class="form-grid">${field("customer_name", "نام و نام خانوادگی تحویل‌گیرنده", deliveryDraft.customer_name ?? boot.user?.name ?? "", "text", true)}${field("mobile", "شماره همراه", deliveryDraft.mobile ?? boot.user?.phone ?? "", "tel", true)}${provinceField(boot, quote.shipping?.province || deliveryDraft.province)}${field("city", "شهر", deliveryDraft.city ?? "", "text", true)}${field("address", "آدرس کامل", deliveryDraft.address ?? "", "textarea", true, "wide")}${field("postal_code", "کد پستی ۱۰ رقمی", deliveryDraft.postal_code ?? "", "text", true)}</div>${!boot.user ? '<p class="small muted">برای پیگیری از دستگاه دیگر، <a href="/login" class="text-link">وارد حساب شوید</a> یا بعد از خرید در همین مرورگر حساب بسازید. در خرید مهمان، شماره پیگیری را نگه دارید.</p>' : ""}<aside class="checkout-help"><strong>پیش از ثبت سفارش</strong>${guideLinks("", true)}</aside>${paymentChoices(quote, deliveryDraft.payment_method)}</form>`
   }</section>${summary(quote, !delivery, boot.provinces)}</div>`;
-}
-async function authPage(register = false, setup = false) {
-  if (boot.user && !setup)
-    return `<div class="empty"><h2>شما وارد حساب شده‌اید</h2><a class="btn" href="${["admin", "manager"].includes(boot.user.role) ? "/admin" : "/profile"}">ادامه به حساب</a></div>`;
-  if (!setup && register && boot.registration_unavailable)
-    return empty("ثبت‌نام موقتاً در دسترس نیست", "لطفاً کمی بعد دوباره تلاش کنید.", "/login", "ورود با رمز عبور");
-  const mode = new URLSearchParams(location.search).get("mode");
-  if (!setup && boot.sms_auth && (register || mode === "sms" || mode === "reset"))
-    return smsForm(register ? "register" : mode === "reset" ? "reset" : "login");
-  const smsLinks = !setup && boot.sms_auth ? `<div class="sms-links mt">
-    <a class="text-link" href="/login?mode=sms">ورود با پیامک</a>
-    <a class="text-link" href="/login?mode=reset">رمز را فراموش کرده‌اید؟</a></div>` : "";
-  return `<section class="card form-card"><span class="eyebrow">${setup ? "راه‌اندازی امن فروشگاه" : "به امیر سیستم خوش آمدید"}</span><h1 class="mt">${setup ? "ساخت مدیر اصلی" : register ? "ایجاد حساب کاربری" : "ورود به حساب"}</h1><p>${setup ? "کلید نصب را از تنظیمات سرور وارد کنید. هیچ رمز پیش‌فرضی در برنامه وجود ندارد." : register ? "برای مشاهده سفارش‌ها و ثبت دیدگاه حساب بسازید." : "با شماره همراه و رمز عبور خود وارد شوید."}</p><form id="auth-form" data-mode="${setup ? "setup" : register ? "register" : "login"}">${setup ? field("setup_token", "کلید نصب", "", "password", true) : ""}${register || setup ? field("name", "نام و نام خانوادگی", "", "text", true) : ""}${field("phone", "شماره همراه", "", "tel", true)}${field("password", "رمز عبور", "", "password", true)}<div class="form-error"></div><button class="btn block">${setup ? "ساخت مدیر و ورود" : register ? "ثبت‌نام" : "ورود به حساب"}</button></form>${smsLinks}${!setup ? `<p class="mt">${register ? "حساب دارید؟" : "حساب ندارید؟"} <a class="text-link" href="${register ? "/login" : "/register"}">${register ? "وارد شوید" : "ثبت‌نام کنید"}</a></p>` : ""}</section>`;
 }
 function orderTimeline(order) {
   const steps = ["confirmed", "processing", "shipped", "delivered"];
@@ -422,82 +372,6 @@ async function orderPage(oid, invoice = false) {
     .join(
       "",
     )}</div>${!invoice ? orderTimeline(o) : ""}${shipmentSummary(o)}${!invoice ? `<div class="no-print">${customerOrderActions(o)}<div class="button-row mt"><button type="button" class="btn secondary small" data-action="refresh-page">به‌روزرسانی وضعیت</button><a class="text-link" href="/returns">راهنمای مرجوعی</a><a class="text-link" href="/contact">پشتیبانی</a></div></div>` : ""}<div class="button-row mt no-print">${!invoice && o.payment_method === "online" && o.status === "pending_payment" && o.payment_status !== "paid" && !o.payment_uncertain ? `<button class="btn" data-pay="${esc(o.id)}">پرداخت آنلاین ${icon("lock")}</button>` : ""}${!invoice && o.can_recheck_online ? `<button class="btn secondary" data-recheck-payment="${esc(o.id)}">استعلام از درگاه</button>` : ""}${invoice ? `<a class="btn secondary" href="/order/${encodeURIComponent(o.id)}">جزئیات سفارش</a>` : `<a class="btn secondary" href="/invoice/${encodeURIComponent(o.id)}">نمای صورت‌حساب</a>`}<button class="btn secondary" data-action="print">${icon("print")} چاپ</button><a class="text-link" href="/profile">حساب و سفارش‌ها</a></div></section>`;
-}
-async function profilePage() {
-  if (!boot.user) return authPage();
-  const user = await api("auth/profile");
-  const tab = new URLSearchParams(location.search).get("tab") || "orders";
-  let content = "";
-  if (tab === "profile")
-    content = `<form id="profile-form" class="card padded"><h2>اطلاعات حساب</h2>${field("name", "نام و نام خانوادگی", user.user.name, "text", true)}<p class="small muted">شماره ورود: ${esc(user.user.phone)}</p><button class="btn">ذخیره اطلاعات</button></form><form id="password-form" class="card padded mt"><h3>تغییر رمز عبور</h3>${field("current_password", "رمز فعلی", "", "password", true)}${field("password", "رمز جدید (حداقل ۱۰ نویسه)", "", "password", true)}<button class="btn secondary">تغییر رمز و پایان نشست‌های دیگر</button><div class="form-error"></div></form>`;
-  else if (tab === "addresses")
-    content = `<div class="card padded"><h2>آدرس‌های من</h2>${user.addresses.map((a) => `<article class="review"><strong>${esc(a.name)}</strong><p>${esc(a.province)}، ${esc(a.city)}، ${esc(a.address)}</p><p class="small">${esc(a.phone)} — ${esc(a.postal_code)}</p><button class="btn secondary small" data-delete-address="${esc(a.id)}">حذف آدرس</button></article>`).join("") || '<p class="small muted">هنوز آدرسی ذخیره نشده است.</p>'}</div><form id="address-form" class="card padded mt"><h3>افزودن آدرس</h3><div class="form-grid">${field("name", "نام تحویل‌گیرنده", user.user.name, "text", true)}${field("phone", "شماره همراه", user.user.phone, "tel", true)}${field("province", "استان", "", "text", true)}${field("city", "شهر", "", "text", true)}${field("address", "آدرس کامل", "", "textarea", true, "wide")}${field("postal_code", "کد پستی", "", "text", true)}</div><button class="btn">ذخیره آدرس</button></form>`;
-  else if (tab === "wishlist") {
-    const items = await Promise.all(
-      wishlist.map((id) =>
-        api("products/" + encodeURIComponent(id)).catch(() => null),
-      ),
-    );
-    content = `<div class="product-grid">${items.filter(Boolean).map(productCard).join("")}</div>`;
-    if (!items.filter(Boolean).length)
-      content = empty(
-        "هنوز علاقه‌مندی ندارید",
-        "در صفحه محصول، روی دکمه علاقه‌مندی بزنید.",
-      );
-  } else {
-    const orders = await api("orders");
-    content = `<div class="card padded"><h2>سفارش‌های من</h2>${orders.length ? `<div class="table-scroll"><table class="data"><thead><tr><th>شماره پیگیری</th><th>تاریخ</th><th>مبلغ</th><th>وضعیت</th><th></th></tr></thead><tbody>${orders.map((o) => `<tr><td>${esc(o.tracking_code)}</td><td>${stamp(o.created_at)}</td><td>${money(o.total_amount)}</td><td>${tag(o.status)}</td><td><a class="text-link" href="/order/${o.id}">جزئیات</a></td></tr>`).join("")}</tbody></table></div>` : empty("هنوز سفارشی ثبت نکرده‌اید", "انتخاب‌های شما اینجا قابل پیگیری خواهند بود.", "/category", "شروع خرید")}</div>`;
-  }
-  if (tab === "profile" && ["admin", "manager"].includes(boot.user.role))
-    content += factorPanel(await api("auth/factor"));
-  return `${head("حساب کاربری")}<div class="account-layout"><aside class="card account-nav">${[
-    ["orders", "cart", "سفارش‌ها"],
-    ["profile", "user", "اطلاعات حساب"],
-    ["addresses", "truck", "آدرس‌ها"],
-    ["wishlist", "heart", "علاقه‌مندی‌ها"],
-  ]
-    .map(
-      ([v, i, t]) =>
-        `<a href="/profile?tab=${v}" class="${v === tab ? "active" : ""}">${icon(i)}${t}</a>`,
-    )
-    .join(
-      "",
-    )}${["admin", "manager"].includes(boot.user.role) ? '<a href="/admin">مدیریت فروشگاه</a>' : ""}<button data-action="logout">${icon("logout")}خروج از حساب</button></aside><section>${content}</section></div>`;
-}
-async function configuratorPage() {
-  return `${head("سیستم مناسب خودروی شما")}<div class="card padded"><span class="eyebrow">خودرو، بودجه، سبک شنیداری</span><h2 class="mt">از نیازتان شروع کنیم</h2><p class="small muted">پیشنهادها سقف بودجه را رعایت می‌کنند. سازگاری فنیِ ثبت‌نشده به‌صورت قطعی وعده داده نمی‌شود.</p><form id="configurator-form" class="fit-bar">${select("vehicle_id", "خودرو", [["", "خودرو را انتخاب کنید"], ...boot.vehicles.map((v) => [v.id, v.title])], "", true)}${select(
-    "profile",
-    "هدف شما",
-    [
-      ["oem", "ارتقای ساده"],
-      ["sq", "وضوح و تفکیک"],
-      ["spl", "بیس و قدرت"],
-    ],
-  )}${field("budget", "سقف بودجه (تومان)", "", "number", true)}<button class="btn">پیشنهاد قطعات ${icon("arrow")}</button></form></div><div id="config-results" class="section"></div>`;
-}
-async function contactPage() {
-  const s = boot.store;
-  return `${head("کنار شما هستیم", "تماس با ما")}<div class="contact-layout"><section class="card contact-info"><span class="eyebrow">ارتباط مستقیم</span><h2 class="mt">پرسشی درباره انتخاب یا سفارش دارید؟</h2><p class="small">پیام شما در پنل پشتیبانی فروشگاه ثبت می‌شود.</p>${directContacts(s)}${channels(s)}${shopPhoto(s)}</section><form id="contact-form" class="card padded"><h2>ارسال پیام به پشتیبانی</h2><div class="form-grid">${field("name", "نام شما", boot.user?.name || "", "text", true)}${field("phone", "شماره همراه", boot.user?.phone || "", "tel", true)}${field("email", "ایمیل (اختیاری)", "", "email")}${select(
-    "subject",
-    "موضوع",
-    [
-      ["انتخاب محصول", "انتخاب محصول"],
-      ["پیگیری سفارش", "پیگیری سفارش"],
-      ["هماهنگی نصب", "هماهنگی نصب"],
-      ["سایر", "سایر"],
-    ],
-  )}${field("message", "پیام شما", "", "textarea", true, "wide")}</div><div class="form-error"></div><button class="btn">ثبت پیام ${icon("arrow")}</button></form></div>${terms(s,"installation")}`;
-}
-async function warrantyPage() {
-  return `${head("استعلام گارانتی")}<section class="card padded"><span class="eyebrow">شرایط ثبت‌شده برای کالای شما</span><h2 class="mt">شماره سریال را بررسی کنید</h2><p class="small muted">شماره سریال درج‌شده روی کارت گارانتی فروشگاه را وارد کنید. اطلاعات شخصی خریدار نمایش داده نمی‌شود.</p><form id="warranty-form" class="coupon">${field("serial", "شماره سریال", "", "text", true)}<button class="btn">استعلام</button></form><div id="warranty-result"></div></section>${terms(boot.store,"warranty")}<section class="section card padded prose"><h2>پیش از ارسال کالا برای بررسی</h2><p>مدت و پوشش گارانتی برای هر کالا باید در صفحه همان محصول و مدارک خرید بررسی شود. درباره ایراد مشاهده‌شده و شماره سفارش، با پشتیبانی هماهنگ کنید.</p><p>شرایطی که برای محصول ثبت نشده است، به‌صورت گارانتی عمومی یا مدت فرضی نمایش داده نمی‌شود.</p><a class="text-link" href="/contact">ارتباط با پشتیبانی ${icon("arrow")}</a></section>`;
-}
-async function blogPage(key) {
-  if (key) {
-    const a = await api("articles/" + encodeURIComponent(key));
-    return `${head(a.title, "مجله")}<article class="card padded prose"><span class="eyebrow">${esc(a.category)} — ${stamp(a.created_at)}</span><p class="mt"><strong>${esc(a.summary)}</strong></p><p>${esc(a.body)}</p><a href="/category" class="text-link">مشاهده تجهیزات ${icon("arrow")}</a></article>`;
-  }
-  const articles = await api("articles");
-  return `${head("مجله انتخاب و نصب")}<div class="article-grid">${articles.map((a, i) => `<article class="card article-card"><div class="article-num">${String(i + 1).padStart(2, "0")}</div><span class="eyebrow">${esc(a.category)}</span><h2 class="mt">${esc(a.title)}</h2><p>${esc(a.summary)}</p><a class="text-link" href="/article/${encodeURIComponent(a.slug)}">مطالعه راهنما ${icon("arrow")}</a></article>`).join("")}</div>`;
 }
 let adminRows = [],
   adminKind = "overview",
@@ -554,7 +428,8 @@ function adminPagination(result, params) {
   return `<nav class="pagination" aria-label="صفحه‌بندی">${result.page > 1 ? link(result.page - 1, "قبلی") : ""}<span class="small">صفحه ${num(result.page)} از ${num(result.pages)}</span>${result.page < result.pages ? link(result.page + 1, "بعدی") : ""}</nav>`;
 }
 async function adminPage() {
-  if (!boot.user) return authPage();
+  if (boot.mfa_required) return profilePage({ boot, api, wishlist, productCard, tag });
+  if (!boot.user) return authPage(boot);
   if (!["admin", "manager"].includes(boot.user.role))
     return empty(
       "این بخش برای مدیر فروشگاه است",
@@ -861,28 +736,6 @@ async function showStockReceipt(id = "") {
   }
   editor.scrollIntoView({ behavior: "smooth", block: "start" });
 }
-function adminItemReturns(order, owner) {
-  if (order.status !== "delivered" || order.payment_status !== "paid") return "";
-  const orderId = esc(order.id);
-  const cases = order.item_returns.map((item) => {
-    const hidden = `<input type="hidden" name="return_id" value="${esc(item.id)}">`;
-    const formStart = `<form data-id="${orderId}" class="mt"`;
-    const formEnd = '<div class="form-error" role="alert"></div>';
-    return `<article class="order-action"><h4>${esc(item.title)} · ${num(item.quantity)} عدد</h4><p class="small">${esc(item.reason)}</p>
-      ${item.item_condition ? `<p class="small">دریافت ${stamp(item.received_at, true)} · ${item.item_condition === "sellable" ? "قابل فروش" : "معیوب"}</p>` :
-        `${formStart} data-item-return="receive">${hidden}${select("condition", "وضعیت کالا", [["sellable", "سالم و قابل فروش"], ["damaged", "معیوب"]])}${formEnd}<button class="btn secondary">ثبت دریافت کالا</button></form>`}
-      ${item.refund_payment_id ? `<p class="small">بازپرداخت ${money(item.refund_amount)} · <bdi>${esc(item.refund_reference)}</bdi></p>` :
-        owner && item.received_at ? `${formStart} data-item-return="refund">${hidden}${field("amount", "مبلغ واقعی بازپرداخت (تومان)", "", "number", true)}${field("reference", "مرجع بازپرداخت", "", "text", true)}<label class="check"><input type="checkbox" name="confirmed" required>مبلغ پس از لحاظ تخفیف واریز شد</label>${formEnd}<button class="btn secondary">ثبت سند بازپرداخت</button></form>` : ""}
-    </article>`;
-  }).join("");
-  const items = order.items.map((item) => {
-    const returned = order.item_returns.filter((row) => row.order_item_id === item.id).reduce((sum, row) => sum + Number(row.quantity), 0);
-    return [item.id, item.title + " · " + num(item.qty - returned) + " قابل ثبت", item.qty > returned];
-  }).filter(([, , available]) => available);
-  return `<section class="mt"><h3>مرجوعی اقلام</h3>${cases}
-    ${items.length ? `<details class="order-action"><summary>ثبت مرجوعی قلم</summary><form data-id="${orderId}" data-item-return="create"><input type="hidden" name="return_id" value="${commandId()}">${select("item_id", "قلم سفارش", items, "", true)}${field("quantity", "تعداد مرجوعی", 1, "number", true)}${field("reason", "علت مرجوعی", "", "text", true)}<div class="form-error" role="alert"></div><button class="btn secondary">ثبت مرجوعی</button></form></details>` : ""}
-  </section>`;
-}
 async function showAdminOrder(oid) {
   const o = await api("admin/orders/" + encodeURIComponent(oid));
   const target = $("#admin-editor");
@@ -921,7 +774,7 @@ async function showAdminOrder(oid) {
     <div class="table-scroll"><table class="data"><thead><tr><th>کالا</th><th>تعداد</th><th>جمع</th></tr></thead><tbody>${o.items.map((i) => `<tr><td class="wrap">${esc(i.title)}</td><td>${num(i.qty)}</td><td>${money(i.line_total)}</td></tr>`).join("")}</tbody></table></div>
     <div class="summary-row"><span>مبلغ نهایی</span><b>${money(o.total_amount)}</b></div>
     <div class="order-actions">
-      ${["pending_payment", "confirmed", "processing"].includes(o.status) ? `<details class="order-action"><summary>اصلاح اطلاعات تحویل</summary><form id="order-address-form" data-id="${esc(oid)}"><div class="form-grid">${field("customer_name", "تحویل‌گیرنده", o.customer_name, "text", true)}${field("mobile", "شماره همراه", o.mobile, "tel", true)}${field("province", "استان", o.province, "text", true)}${field("city", "شهر", o.city, "text", true)}${field("address", "نشانی", o.address, "textarea", true, "wide")}${field("postal_code", "کد پستی", o.postal_code, "text", true)}</div><div class="form-error" role="alert"></div><button class="btn secondary">ذخیره اطلاعات تحویل</button></form></details>` : ""}
+      ${["pending_payment", "confirmed", "processing"].includes(o.status) ? `<details class="order-action"><summary>اصلاح اطلاعات تحویل</summary><form id="order-address-form" data-id="${esc(oid)}"><div class="form-grid">${field("customer_name", "تحویل‌گیرنده", o.customer_name, "text", true)}${field("mobile", "شماره همراه", o.mobile, "tel", true)}${provinceField(boot, o.province)}${field("city", "شهر", o.city, "text", true)}${field("address", "نشانی", o.address, "textarea", true, "wide")}${field("postal_code", "کد پستی", o.postal_code, "text", true)}</div><div class="form-error" role="alert"></div><button class="btn secondary">ذخیره اطلاعات تحویل</button></form></details>` : ""}
       ${o.status === "shipped" || (o.status === "delivered" && !o.shipment?.delivered_at) ? `<details class="order-action"><summary>${o.status === "delivered" ? "تکمیل سابقه تحویل قبلی" : (o.shipment ? "اصلاح رهگیری" : "تکمیل رهگیری ارسال قبلی")}</summary><form id="order-shipment-form" data-id="${esc(oid)}"><div class="form-grid">${field("carrier", "شرکت حمل یا روش ارسال", o.shipment?.carrier || "", "text", true)}${field("tracking_code", "کد رهگیری مرسوله", o.shipment?.tracking_code || "", "text", true)}${o.status === "delivered" ? field("delivered_at", "زمان واقعی تحویل به وقت دستگاه", "", "datetime-local", true) : ""}</div><div class="form-error" role="alert"></div><button class="btn secondary">ذخیره رهگیری</button></form></details>` : ""}
       ${o.status === "shipped" && o.shipment ? `<details class="order-action"><summary>ثبت وضعیت حمل</summary><form id="shipment-exception-form" data-id="${esc(oid)}">${select("state", "وضعیت حمل", Object.entries(shipmentStates).filter(([key]) => key !== "resumed" || ["failed", "returned"].includes(o.shipment_exception?.state)))}${field("notes", "توضیح برای پیگیری داخلی", o.shipment_exception?.notes || "", "text", true)}<div class="form-error" role="alert"></div><button class="btn secondary">ثبت وضعیت حمل</button></form></details>` : ""}
       ${next.filter((x) => x !== "shipped").length ? `<form id="order-status-form" class="order-action" data-id="${esc(oid)}">${select("status", "تغییر وضعیت", next.filter((x) => x !== "shipped").map((x) => [x, statuses[x]]))}<div class="form-error" role="alert"></div><button class="btn">ثبت وضعیت</button></form>` : ""}
@@ -929,10 +782,10 @@ async function showAdminOrder(oid) {
       ${o.status === "shipped" && o.payment_status === "unpaid" ? '<p class="notice">پس از ثبت دریافت وجه، ثبت تحویل فعال می‌شود.</p>' : ""}
       ${canRecord ? `<form id="record-payment-form" class="order-action" data-id="${esc(oid)}"><h3>ثبت دریافت وجه</h3><p class="small muted">مرجع را پس از تطبیق با دریافت واقعی ثبت کنید.</p>${field("reference", "شماره رسید یا مرجع دریافت", o.transfer_receipt?.reference || "", "text", true)}<div class="form-error" role="alert"></div><button class="btn secondary">ثبت دریافت تأییدشده</button></form>` : ""}
       ${owner ? o.unresolved_payments.map((payment) => `<form class="order-action" data-payment-review data-id="${esc(oid)}"><h3>رسیدگی به پرداخت نامشخص</h3><p class="small muted">سفارش و مبلغ را با پنل پذیرنده تطبیق دهید. در صورت وجود تراکنش، شناسهٔ درگاه را وارد و سپس «استعلام از درگاه» را بزنید. برای بستن درخواست فاقد تراکنش، ابتدا سفارش را ببندید و شناسه را خالی بگذارید.</p><input type="hidden" name="attempt_id" value="${esc(payment.id)}">${field("authority", "شناسهٔ درگاه (Authority)") }<label class="check"><input type="checkbox" name="confirmed" required>نتیجه را در پنل پذیرنده بررسی کردم</label><div class="form-error" role="alert"></div><button class="btn secondary">ثبت نتیجه بررسی</button></form>`).join("") : ""}
-      ${owner && o.payment_status === "paid" && !o.item_returns.length ? `<details class="order-action"><summary>ثبت برگشت کامل وجه</summary><form id="refund-form" data-id="${esc(oid)}"><p class="small muted">مرجع بازپرداخت انجام‌شده را وارد کنید.${shipped ? "" : " موجودی رزروشده به‌صورت خودکار آزاد می‌شود."}</p>${field("refund_reference", "مرجع بازپرداخت", "", "text", true)}${shipped && !o.stock_released ? '<label class="check"><input type="checkbox" name="restock">همه اقلام سالم دریافت شده و به موجودی فروش برمی‌گردند</label>' : ""}<label class="check"><input type="checkbox" name="confirmed" required>بازپرداخت کامل انجام شده است</label><div class="form-error" role="alert"></div><button class="btn secondary">ثبت سند برگشت وجه</button></form></details>` : ""}
-      ${o.status === "refunded" && !o.stock_released ? `<form id="return-form" class="order-action" data-id="${esc(oid)}"><h3>دریافت مرجوعی در انبار</h3><label class="check"><input type="checkbox" name="confirmed" required>همه اقلام سالم تحویل انبار شده و قابل فروش هستند</label><div class="form-error" role="alert"></div><button class="btn secondary">بازگرداندن اقلام به موجودی</button></form>` : ""}
+      ${owner && o.payment_status === "paid" && o.refund_balance > 0 ? `<details class="order-action"><summary>ثبت برگشت مانده وجه · ${money(o.refund_balance)}</summary><form id="refund-form" data-id="${esc(oid)}"><input type="hidden" name="amount" value="${o.refund_balance}"><p class="small muted">مرجع بازپرداخت انجام‌شده را وارد کنید.${shipped ? "" : " موجودی رزروشده به‌صورت خودکار آزاد می‌شود."}</p>${field("refund_reference", "مرجع بازپرداخت", "", "text", true)}${shipped && !o.stock_released && !o.item_returns.length ? '<label class="check"><input type="checkbox" name="restock">همه اقلام سالم دریافت شده و به موجودی فروش برمی‌گردند</label>' : ""}<label class="check"><input type="checkbox" name="confirmed" required>بازپرداخت کامل انجام شده است</label><div class="form-error" role="alert"></div><button class="btn secondary">ثبت سند برگشت وجه</button></form></details>` : ""}
+      ${o.status === "refunded" && !o.stock_released && !o.item_returns.length ? `<form id="return-form" class="order-action" data-id="${esc(oid)}"><h3>دریافت مرجوعی در انبار</h3><label class="check"><input type="checkbox" name="confirmed" required>همه اقلام سالم تحویل انبار شده و قابل فروش هستند</label><div class="form-error" role="alert"></div><button class="btn secondary">بازگرداندن اقلام به موجودی</button></form>` : ""}
     </div>
-    ${adminItemReturns(o, owner)}
+    ${adminItemReturns(o, owner, commandId)}
     ${orderEvents ? `<details class="order-action"><summary>سوابق سفارش</summary><ol class="order-history">${orderEvents}</ol></details>` : ""}
     <div class="button-row mt">${["confirmed","processing","shipped"].includes(o.status) ? `<button type="button" class="btn secondary" data-print-order-slip="${esc(oid)}" data-print-kind="pick">چاپ لیست برداشت</button><button type="button" class="btn secondary" data-print-order-slip="${esc(oid)}" data-print-kind="label">چاپ برچسب ارسال</button>` : ""}${o.can_recheck_online ? `<button type="button" class="btn secondary" data-recheck-payment="${esc(oid)}" data-admin-payment="1">استعلام از درگاه</button>` : ""}<a class="text-link" href="/invoice/${encodeURIComponent(oid)}">مشاهده صورت‌حساب ${icon("arrow")}</a></div></section>`;
   target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1080,17 +933,17 @@ async function route() {
       detailQty = 1;
       content = await productPage(parts.slice(1).join("/"));
     } else if (path === "/cart") content = await cartPage();
-    else if (path === "/login") content = await authPage();
-    else if (path === "/register") content = await authPage(true);
-    else if (path === "/setup") content = await authPage(true, true);
+    else if (path === "/login") content = await authPage(boot);
+    else if (path === "/register") content = await authPage(boot, true);
+    else if (path === "/setup") content = await authPage(boot, true, true);
     else if (parts[0] === "order" || parts[0] === "invoice")
       content = await orderPage(parts[1], parts[0] === "invoice");
-    else if (path === "/profile") content = await profilePage();
-    else if (path === "/configurator") content = await configuratorPage();
-    else if (path === "/contact") content = await contactPage();
-    else if (path === "/warranty") content = await warrantyPage();
-    else if (path === "/blog") content = await blogPage();
-    else if (parts[0] === "article") content = await blogPage(parts[1]);
+    else if (path === "/profile") content = await profilePage({ boot, api, wishlist, productCard, tag });
+    else if (path === "/configurator") content = await configuratorPage(boot);
+    else if (path === "/contact") content = await contactPage(boot);
+    else if (path === "/warranty") content = await warrantyPage(boot);
+    else if (path === "/blog") content = await blogPage(api);
+    else if (parts[0] === "article") content = await blogPage(api, parts[1]);
     else if (path === "/admin") content = await adminPage();
     else if (parts.length === 1 && Object.hasOwn(guides, parts[0]))
       content = guidePage(parts[0], await api("guides/" + parts[0]), boot.store);
@@ -1107,7 +960,7 @@ async function route() {
     content = `<div class="notice error mt">${esc(e.message)} <button class="btn secondary small" data-action="refresh-page">تلاش دوباره</button></div>${empty("این بخش فعلاً در دسترس نیست", "اگر اتصال شما برقرار است، کمی بعد دوباره تلاش کنید.", "/", "بازگشت به فروشگاه")}`;
   }
   if (current !== seq) return;
-  const managing = path === "/admin" && ["admin", "manager"].includes(boot.user?.role);
+  const managing = path === "/admin" && !boot.mfa_required && ["admin", "manager"].includes(boot.user?.role);
   $("#app").innerHTML =
     (managing ? adminHeader(boot.store) + '<div class="container" id="order-alert" role="status"></div>' : header()) +
     (boot.store.checkout_paused && !["admin", "cart"].includes(parts[0])
@@ -1418,6 +1271,7 @@ document.addEventListener("submit", (e) => {
       case "factor-form": {
         const action = form.dataset.action;
         const result = await api("auth/factor", { method: "POST", body: { ...data, action } });
+        boot.mfa_required = action !== "confirm";
         if (form.isConnected) {
           form.closest("#factor-panel").outerHTML = factorPanel({
             enabled: action === "confirm", ready: true, remaining: result.codes?.length, ...result,
@@ -1477,7 +1331,12 @@ document.addEventListener("submit", (e) => {
           form.elements.factor_code?.select();
           throw error;
         }
+        if (mode === "register") {
+          toast("برای ادامه با شماره و رمز حساب وارد شوید.");
+          return navigate("/login");
+        }
         boot = await api("bootstrap");
+        if (boot.mfa_required) return navigate("/profile?tab=profile");
         return navigate(
           ["admin", "manager"].includes(boot.user.role) ? "/admin" : "/profile",
         );
@@ -1765,7 +1624,7 @@ document.documentElement.dataset.theme =
 async function start() {
   try {
     boot = await api(
-      "bootstrap" + (location.pathname === "/" ? "?home=1" : ""),
+      "bootstrap?view=1" + (location.pathname === "/" ? "&home=1" : ""),
     );
     await route();
   } catch (e) {

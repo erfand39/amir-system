@@ -13,7 +13,8 @@ try {
     $shop = new Shop(new DB($config), $config);
     $shop->init();
     $pruned = StoreJobs::maintenance($shop);
-    printf("Expired sessions removed: %d; expired rate limits removed: %d\n", $pruned["sessions"], $pruned["rate_limits"]);
+    printf("Expired sessions removed: %d; expired rate limits removed: %d; order keys removed: %d\n",
+        $pruned["sessions"], $pruned["rate_limits"], $pruned["idempotency_keys"]);
 } catch (Throwable $error) {
     error_log("Amir System maintenance failed: " . get_class($error));
     exit(1);

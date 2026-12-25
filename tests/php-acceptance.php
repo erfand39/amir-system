@@ -61,6 +61,8 @@ $buyerUser = $shop->register([
     "password" => "PHP-buyer-fixture-7829",
 ]);
 $admin = $shop->newSession($adminUser["id"]);
+require __DIR__ . "/factor-fixture.php";
+enrollFixture($shop, $admin, "PHP-acceptance-fixture-7829");
 $buyer = $shop->newSession($buyerUser["id"]);
 $adminCall = fn($route, $body, $method = "POST") => $api->handle(
     $method,

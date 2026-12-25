@@ -29,7 +29,7 @@ function run_http(): void
         $db = new DB($cfg);
         $shop = new Shop($db, $cfg);
         $shop->init();
-        $shop->rate("http-ip:" . ($_SERVER["REMOTE_ADDR"] ?? "unknown"), 600, 1);
+        $shop->limitTraffic($_SERVER["REMOTE_ADDR"] ?? "unknown");
         // A missed scheduler must not strand expired reservations indefinitely.
         if (!$cfg["maintenance_cron"] || !$shop->maintenanceFresh()) {
             $shop->expire();
@@ -42,6 +42,7 @@ function run_http(): void
         if (str_starts_with($path, "/api/")) {
             need(rawurldecode($path) === $path || preg_match('#^/api/(products|articles)/[^/]+$#', $path), "از نشانی استاندارد درخواست استفاده کنید.", 400);
         }
+        $bootstrap = rtrim($path, "/") === "/api/bootstrap" && ($_GET["view"] ?? "") !== "1";
         if ($path === "/robots.txt") {
             header("Content-Type: text/plain; charset=utf-8");
             echo "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /ops/\nDisallow: /payment/\nDisallow: /admin\nDisallow: /setup\nDisallow: /profile\nDisallow: /cart\nDisallow: /order/\nDisallow: /invoice/\nDisallow: /login\nDisallow: /register\n";
@@ -125,12 +126,13 @@ function run_http(): void
                 404,
             );
             $poll = $path === "/api/admin/order-count";
-            $session = $shop->session($_COOKIE["as_session"] ?? "", !$poll);
+            $cookie = $cfg["secure"] ? "__Host-as_session" : "as_session";
+            $session = $shop->session($_COOKIE[$cookie] ?? "", !$poll);
             if ($poll) {
                 need($session, "برای ادامه دوباره وارد شوید.", 401);
             }
-            $setCookie = function (string $token) use ($cfg) {
-                setcookie("as_session", $token, [
+            $setCookie = function (string $token) use ($cfg, $cookie) {
+                setcookie($cookie, $token, [
                     "expires" => time() + $cfg["session_hours"] * 3600,
                     "path" => "/",
                     "secure" => $cfg["secure"],
@@ -138,10 +140,11 @@ function run_http(): void
                     "samesite" => "Lax",
                 ]);
             };
-            if (!$session) {
+            if (!$session && $bootstrap && $method === "GET") {
                 $session = $shop->newSession();
                 $setCookie($session["token"]);
             }
+            $session ??= ["user" => null, "id" => null, "csrf_token" => null];
             $body = [];
             if (!in_array($method, ["GET", "HEAD"], true)) {
                 $origin = $_SERVER["HTTP_ORIGIN"] ?? "";
@@ -158,7 +161,7 @@ function run_http(): void
                     403,
                 );
                 need(
-                    hash_equals(
+                    $session["csrf_token"] !== null && hash_equals(
                         $session["csrf_token"],
                         $_SERVER["HTTP_X_CSRF_TOKEN"] ?? "",
                     ),
@@ -240,8 +243,8 @@ function run_http(): void
                     "ip" => $_SERVER["REMOTE_ADDR"] ?? "unknown",
                     "idempotency_key" => $_SERVER["HTTP_IDEMPOTENCY_KEY"] ?? "",
                     "rotate" => $rotate,
-                    "clear_cookie" => function () use ($cfg) {
-                        setcookie("as_session", "", [
+                    "clear_cookie" => function () use ($cfg, $cookie) {
+                        setcookie($cookie, "", [
                             "expires" => 1,
                             "path" => "/",
                             "secure" => $cfg["secure"],

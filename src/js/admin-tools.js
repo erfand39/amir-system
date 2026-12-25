@@ -12,12 +12,12 @@ export function factorPanel({ enabled, ready, remaining, secret, codes }) {
   const hint = secret
     ? `در برنامه احراز هویت، افزودن دستی و نوع «مبتنی بر زمان» را انتخاب کنید. این کلید را وارد کنید و تا ۱۰ دقیقه کد شش‌رقمی را تأیید کنید.<p><code dir="ltr">${secret.match(/.{1,8}/g).map(esc).join("<wbr>")}</code></p>`
     : enabled ? `فعال است. ${num(remaining)} کد بازیابی باقی مانده است.`
-    : ready ? "برای ورود مدیر، رمز حساب و کد برنامه احراز هویت لازم خواهد بود."
+    : ready ? "برای دسترسی به پنل مدیریت، ورود دومرحله‌ای را فعال کنید."
     : "برای شروع، کلید ورود دومرحله‌ای را در تنظیمات سرور قرار دهید.";
   return `<section id="factor-panel" class="card padded mt">
     <h2>ورود دومرحله‌ای مدیر</h2><div>${hint}</div>
     ${codes?.length ? `<div class="notice" role="status">کدهای یک‌بارمصرف را در جای امن نگه دارید. فقط همین بار نمایش داده می‌شوند.
-      <pre dir="ltr">${codes.map(esc).join("\n")}</pre></div>` : ""}
+      <pre dir="ltr">${codes.map(esc).join("\n")}</pre><a class="btn" href="/admin">کدها را ذخیره کردم، ورود به مدیریت</a></div>` : ""}
     ${enabled || ready ? `<form id="factor-form" data-action="${action}">
       ${secret ? "" : '<label class="field">رمز فعلی<input type="password" name="password" autocomplete="current-password" required></label>'}
       ${secret || enabled ? factorInput("code") : ""}

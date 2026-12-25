@@ -122,7 +122,18 @@ echo json_encode(["name"=>"Owner Fixture", "phone"=>"09123456789",
 ' >/tmp/form
 csrf=$(php -r 'echo json_decode(file_get_contents("/tmp/bootstrap"),true)["data"]["csrf"];')
 curl -fsS -b /tmp/cookies -c /tmp/cookies -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' \
-  --data-binary @/tmp/form "$api/setup" >/dev/null
+  --data-binary @/tmp/form "$api/setup" >/tmp/setup
+grep -q '__Host-as_session' /tmp/cookies
+test "$(curl -sS -b /tmp/cookies -o /dev/null -w '%{http_code}' "$api/admin/overview")" = 403
+csrf=$(php -r 'echo json_decode(file_get_contents("/tmp/setup"),true)["data"]["csrf"];')
+factor() {
+  curl -fsS -b /tmp/cookies -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' --data-binary @- "$api/auth/factor"
+}
+php -r 'echo json_encode(["action"=>"begin","password"=>json_decode(file_get_contents("/tmp/form"),true)["password"]]);' | factor >/tmp/begin
+php -r 'require "php/api.php";
+$secret=json_decode(file_get_contents("/tmp/begin"),true)["data"]["secret"];
+echo json_encode(["action"=>"confirm","code"=>AdminFactor::code($secret,intdiv(time(),30))]);' | factor >/tmp/confirmed
+php -r 'if (count(json_decode(file_get_contents("/tmp/confirmed"),true)["data"]["codes"]) !== 8) exit(1);'
 sed -i '/SETUP_TOKEN=/d' .env
 for page in overview settings health; do
   curl -fsS -b /tmp/cookies "$api/admin/$page" > /tmp/report

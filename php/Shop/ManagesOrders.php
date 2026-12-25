@@ -153,6 +153,8 @@ trait ManagesOrders
         foreach ([
             "sessions" => ["expires_at<? OR last_seen<?", [$now, $idle]],
             "rate_limits" => ["window_end<?", [$now]],
+            // Older random order IDs have no independent replay guard. Keep their keys.
+            "idempotency_keys" => ["created_at<? AND order_id LIKE 'ord-k%'", [later(-30 * 86400)]],
         ] as $table => [$condition, $args]) {
             $ids = array_column($this->db->all(
                 "SELECT id FROM $table WHERE $condition ORDER BY id LIMIT 500",

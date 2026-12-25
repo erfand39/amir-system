@@ -52,6 +52,8 @@ function actor(Shop $shop, string $role, string $phone): array
 }
 
 $owner = actor($shop, "admin", "09111110001");
+require __DIR__ . "/factor-fixture.php";
+enrollFixture($shop, $owner, "Test-workflow-Long-8723");
 $guest = $shop->newSession();
 $phone = "09111110003";
 $account = ["phone" => $phone, "name" => "SMS Customer", "password" => "Fixture-original-302"];
@@ -111,7 +113,7 @@ $call("PUT", "admin/settings", ["transfer_enabled" => true, "transfer_instructio
 $pid = $db->get("SELECT id FROM products WHERE active=1 AND stock>0 ORDER BY id LIMIT 1")["id"];
 $data = [
     "items" => [["kind" => "product", "id" => $pid, "qty" => 1]], "customer_name" => "SMS Buyer",
-    "mobile" => $phone, "province" => "Kerman", "city" => "Kerman",
+    "mobile" => $phone, "province" => "کرمان", "city" => "Kerman",
     "address" => "Workflow fixture delivery address", "postal_code" => "7612345678", "payment_method" => "transfer",
 ];
 $create = fn() => $shop->createOrder($data, $buyer, "sms-workflow-order-001");

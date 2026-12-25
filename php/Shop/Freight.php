@@ -71,6 +71,12 @@ final class Freight
         $weights = array_column($shop->db->all(
             "SELECT product_id,grams FROM shipping_weights WHERE product_id IN ($slots)", array_keys($required)
         ), "grams", "product_id");
+        return self::calculate($required, $province, $config, $weights);
+    }
+
+    public static function calculate(array $required, string $province, ?array $config, array $weights): array
+    {
+        need($config, "تعرفه ارسال وزنی هنوز تنظیم نشده است.", 409);
         $grams = 0;
         foreach ($required as $id => $qty) {
             $grams += ($weights[$id] ?? $config["default_grams"]) * $qty;
