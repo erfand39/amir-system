@@ -23,6 +23,10 @@ expectOps($store["whatsapp"] === "989121234567", "Iranian number");
 $org = Brand::organization($store, "https://shop.example");
 expectOps($org["image"] === "https://shop.example/images/store/shop.webp", "Absolute image");
 expectOps($org["sameAs"] === ["https://www.instagram.com/store.test/"], "Social profile");
+$business = Brand::localStore($store + ["address" => "کرمان، خیابان سرباز"], "https://shop.example");
+expectOps($business["@type"] === "Store" && $business["hasMap"] === $store["map_url"], "Local business uses verified map");
+expectOps($business["address"]["streetAddress"] === "کرمان، خیابان سرباز" && !isset($business["geo"]), "Do not invent coordinates");
+expectOps(Brand::localStore($store, "https://shop.example") === null, "Physical store requires address");
 foreach ([
     ["instagram" => "bad handle"], ["whatsapp" => "number"],
     ["enamad_url" => "https://example.org/?id=123"],

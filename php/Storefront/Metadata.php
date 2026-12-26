@@ -4,7 +4,7 @@ declare(strict_types=1);
 final class Metadata
 {
     private const LABELS = [
-        "/" => "فروشگاه تجهیزات صوتی خودرو",
+        "/" => "فروشگاه تجهیزات صوتی خودرو در کرمان",
         "/category" => "خرید و مقایسه تجهیزات صوتی خودرو",
         "/blog" => "راهنماهای سیستم صوتی خودرو",
         "/configurator" => "سیستم‌یاب خودرو",
@@ -28,6 +28,7 @@ final class Metadata
             $title = $page["title"];
             $description = $page["intro"];
         } elseif ($path === "/") {
+            $description = $store["about"] ?: $description;
             $node = ["@type" => "WebSite", "publisher" => Brand::organization($store, $origin)];
         } elseif ($path === "/about") {
             $node["@type"] = "AboutPage";
@@ -59,8 +60,12 @@ final class Metadata
             $title = $row["title"];
             $path = "/" . $match[1] . "/" . rawurlencode($row["slug"]);
         }
+        if (in_array($path, ["/", "/about", "/contact"], true)) {
+            $business = Brand::localStore($store, $origin);
+            if ($business !== null) $node["about"] = $business;
+        }
         if (in_array($path, ["/about", "/contact"], true)) {
-            $node["about"] = Brand::organization($store, $origin);
+            $node["about"] ??= Brand::organization($store, $origin);
             $image = ($store["shop_photo"] ?? "") ?: $image;
         }
         $title = $title ?: $name;

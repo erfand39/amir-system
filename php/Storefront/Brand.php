@@ -72,4 +72,19 @@ final class Brand
         }
         return $org;
     }
+
+    public static function localStore(array $store, string $origin): ?array
+    {
+        if (empty($store["map_url"]) || empty($store["address"])) return null;
+
+        $business = self::organization($store, $origin);
+        $business["@type"] = "Store";
+        $business["@id"] = $origin . "/#store";
+        $business["address"] = ["@type" => "PostalAddress", "streetAddress" => $store["address"], "addressCountry" => "IR"];
+        $business["hasMap"] = $store["map_url"];
+        if (isset($store["latitude"], $store["longitude"])) {
+            $business["geo"] = ["@type" => "GeoCoordinates", "latitude" => $store["latitude"], "longitude" => $store["longitude"]];
+        }
+        return $business;
+    }
 }
