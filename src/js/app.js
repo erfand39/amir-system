@@ -143,7 +143,7 @@ async function home() {
   const { products, articles, bundles } = boot.home || (await api("home"));
   delete boot.home;
   return `${announcement(boot.store.banner_home)}<section class="sound-stage" aria-labelledby="hero-title">
-    <img src="/images/sound-stage-1440.jpg" srcset="/images/sound-stage-720.jpg 720w, /images/sound-stage-1440.jpg 1440w" sizes="(max-width: 700px) 100vw, 60vw" width="1440" height="960" fetchpriority="high" alt="">
+    <img src="/images/sound-stage-1440.webp" srcset="/images/sound-stage-480.webp 480w, /images/sound-stage-720.webp 720w, /images/sound-stage-1440.webp 1440w" sizes="(max-width: 700px) calc(100vw - 32px), 60vw" width="1440" height="960" fetchpriority="high" alt="">
     <div class="stage-copy">
       <span class="stage-label">${icon("pulse")} سیستم صوتی خودرو</span>
       <h1 id="hero-title">صدای خوب، <br><em>اتفاقی نیست.</em></h1>

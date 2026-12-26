@@ -87,7 +87,7 @@ final class Metadata
             . '<meta property="og:type" content="' . ($node["@type"] === "Article" ? "article" : "website") . '">'
             . '<script type="application/ld+json">' . json_encode($node, JSON_HEX_TAG | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . '</script>';
         if ($path === "/") {
-            $tags .= '<link rel="preload" as="image" imagesrcset="/images/sound-stage-720.jpg 720w, /images/sound-stage-1440.jpg 1440w" imagesizes="(max-width: 700px) 100vw, 60vw" fetchpriority="high">';
+            $tags .= '<link rel="preload" as="image" type="image/webp" imagesrcset="/images/sound-stage-480.webp 480w, /images/sound-stage-720.webp 720w, /images/sound-stage-1440.webp 1440w" imagesizes="(max-width: 700px) calc(100vw - 32px), 60vw" fetchpriority="high">';
         }
         return str_replace("</head>", $tags . "</head>", $html);
     }
