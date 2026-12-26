@@ -6,6 +6,9 @@ RewriteRule ^index$ / [R=301,L]
 RewriteRule ^(index|category|product|cart|configurator|admin|profile|login|register|about|contact|blog|warranty)\.html$ /$1 [R=301,L]
 RewriteCond %{REQUEST_FILENAME} -f
 RewriteRule ^(?:assets|images)/ - [L]
+# Serve Google Search Console ownership files only when present in the public root.
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule ^google[0-9a-f]{16}\.html$ - [L]
 RewriteRule ^(?:manifest\.json|sw\.js|offline\.html|404\.html|index\.html)$ - [L]
 RewriteRule ^index\.php$ - [L]
 RewriteRule ^ index.php [L,QSA]
