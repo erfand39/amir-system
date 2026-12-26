@@ -9,7 +9,7 @@ final class WebJobs
     public static function authorized(array $cfg, string $job, array $server): bool
     {
         return ($cfg["web_jobs"] ?? false)
-            && in_array($job, ["maintenance", "monitor", "sms", "backup", "files"], true)
+            && in_array($job, ["maintenance", "monitor", "sms", "backup", "files", "preflight"], true)
             && ($server["REQUEST_METHOD"] ?? "") === "POST"
             && in_array($server["HTTPS"] ?? "", ["on", "1"], true)
             && ($server["QUERY_STRING"] ?? "") === ""
@@ -58,6 +58,11 @@ final class WebJobs
 
     private static function run(array $cfg, DB $db, string $dir, string $job): bool
     {
+        if ($job === "preflight") {
+            $shop = new Shop($db, $cfg);
+            $shop->init();
+            return (new AdminFactor($shop))->keyMatchesStore();
+        }
         if ($job === "monitor") {
             return StoreJobs::monitor($cfg["origin"], $dir)[0];
         }

@@ -37,3 +37,42 @@ jobs:
           python3 tests/http-workflow.py
       - name: Check Limoo packaging
         run: python3 scripts/limoo-release.py "$RUNNER_TEMP/limoo.zip"
+
+  sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        database: ["mariadb:10.6", "mysql:8.0"]
+    services:
+      shop:
+        image: ${{ matrix.database }}
+        env:
+          MYSQL_DATABASE: amir_test_contract
+          MYSQL_USER: fixture
+          MYSQL_PASSWORD: isolated
+          MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql, mbstring, curl, openssl
+          coverage: none
+      - name: Test Persian search, filters, pagination and checkout
+        env:
+          AMIR_TEST_MYSQL: "true"
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.shop.ports[3306] }}
+          DB_NAME: amir_test_contract
+          DB_USER: fixture
+          DB_PASSWORD: isolated
+        run: php tests/php-contract.php

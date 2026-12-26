@@ -5,6 +5,11 @@ require __DIR__ . "/api.php";
 $issues = [];
 try {
     $cfg = read_config();
+    if (!AdminFactor::ready()) $issues[] = "mfa_key";
+    if (($argv[1] ?? "") === "--config-only") {
+        echo encode_json(["mfa_key_ready" => !$issues]) . PHP_EOL;
+        exit($issues ? 1 : 0);
+    }
     foreach (["curl", "mbstring", "pdo_mysql", "openssl"] as $module) {
         if (!extension_loaded($module)) $issues[] = "extension." . $module;
     }

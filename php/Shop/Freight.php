@@ -11,6 +11,19 @@ final class Freight
         "مرکزی", "هرمزگان", "همدان", "یزد",
     ];
 
+    // Normalize spelling only. Never infer a shipping zone from a city or a partial name.
+    public static function province(string $value): ?string
+    {
+        $normalize = static function (string $text): string {
+            $text = strtr(trim($text), ["ي" => "ی", "ى" => "ی", "ك" => "ک", "آ" => "ا"]);
+            $text = preg_replace('/^استان[\s\x{200C}]+/u', '', $text);
+            return preg_replace('/[\s\p{Mn}\x{200C}\x{200D}\x{0640}]+/u', '', $text);
+        };
+        static $names;
+        if ($names === null) $names = array_combine(array_map($normalize, self::PROVINCES), self::PROVINCES);
+        return $names[$normalize($value)] ?? null;
+    }
+
     public static function editor(Shop $shop): array
     {
         try {
@@ -65,7 +78,8 @@ final class Freight
         $config = $shop->setting("freight", null);
         need($config, "تعرفه ارسال وزنی هنوز تنظیم نشده است.", 409);
         $province = txt($data["province"] ?? "", 0, 80);
-        need((!$final && $province === "") || in_array($province, self::PROVINCES, true), "استان مقصد را انتخاب کنید.");
+        if ($province !== "") $province = self::province($province);
+        need($province !== null && (!$final || $province !== ""), "استان مقصد را انتخاب کنید.");
         if ($final) need(isset($data["expected_total"]), "هزینه ارسال را دوباره بررسی کنید.", 409);
         $slots = implode(",", array_fill(0, count($required), "?"));
         $weights = array_column($shop->db->all(

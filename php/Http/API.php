@@ -82,6 +82,7 @@ final class API
                     && !(new AdminFactor($s))->status($session["user"]["id"])["enabled"],
                 "sms_auth" => $smsReady,
                 "registration_unavailable" => $s->cfg["sms"]["auth"] && !$smsReady,
+                "previous_session" => !$session["user"] && !empty($ctx["previous_cookie"]),
                 "checkout_scope" => !$session["id"] ? null : hash(
                     "sha256",
                     $session["user"]["id"] ?? $session["id"],
@@ -103,6 +104,7 @@ final class API
                 "کلید نصب معتبر نیست.",
                 403,
             );
+            need(AdminFactor::ready(), "پیش از ساخت مدیر، کلید مستقل AMIR_MFA_KEY و پشتیبانی OpenSSL را در سرور بررسی کنید.", 503);
             $u = $db->tx(function () use ($s, $b, $db) {
                 $db->lock("SELECT id FROM settings WHERE id=?", [
                     "schema_version",
@@ -141,13 +143,26 @@ final class API
         }
         if ($route === "auth/profile" && $method === "GET") {
             $u = $s->user($session);
-            return [
-                "user" => $u,
-                "addresses" => $db->all(
-                    "SELECT * FROM addresses WHERE user_id=?",
-                    [$u["id"]],
-                ),
-            ];
+            $addresses = $db->all("SELECT * FROM addresses WHERE user_id=?", [$u["id"]]);
+            foreach ($addresses as &$address) {
+                $canonical = Freight::province($address["province"]);
+                $address["province_needs_review"] = $canonical === null;
+                if ($canonical !== null) $address["province"] = $canonical;
+            }
+            unset($address);
+            return ["user" => $u, "addresses" => $addresses];
+        }
+        if ($method === "PUT" && count($parts) === 4 && $parts[0] === "auth"
+            && $parts[1] === "addresses" && $parts[3] === "province") {
+            $u = $s->user($session);
+            $province = Freight::province(txt($b["province"] ?? "", 2, 80));
+            need($province !== null, "استان مقصد را انتخاب کنید.");
+            return $db->tx(function () use ($db, $parts, $u, $province) {
+                $args = [$parts[2], $u["id"]];
+                need($db->lock("SELECT id FROM addresses WHERE id=? AND user_id=?", $args), "آدرس پیدا نشد.", 404);
+                $db->run("UPDATE addresses SET province=? WHERE id=? AND user_id=?", [$province, ...$args]);
+                return ["province" => $province];
+            });
         }
         if ($route === "auth/profile" && $method === "PUT") {
             $u = $s->user($session);
@@ -258,6 +273,10 @@ final class API
                 "SELECT id,tracking_code,status,payment_method,payment_status,total_amount,created_at FROM orders WHERE user_id=? ORDER BY created_at DESC",
                 [$u["id"]],
             );
+        }
+        if ($method === "POST" && $route === "orders/restore-guest") {
+            $s->rate("restore-guest:" . $ip, 5, 15);
+            return $s->restoreGuestOrder($session, $ctx["previous_cookie"] ?? null, $b);
         }
         if ($method === "POST" && $route === "orders/recover") {
             $key = txt($b["key"] ?? "", 16, 100);

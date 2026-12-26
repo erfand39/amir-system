@@ -84,7 +84,7 @@ trait ManagesCatalog
 
     private static function normalizeCatalog(string $text): string
     {
-        return strtolower(str_replace(["ي", "ك"], ["ی", "ک"], en($text)));
+        return strtolower(str_replace(["ي", "ك", "٫"], ["ی", "ک", "."], en($text)));
     }
 
     private static function foldCatalog(string $text): string
@@ -99,7 +99,7 @@ trait ManagesCatalog
             return ($fold ? "catalog_fold" : "catalog_norm") . "(COALESCE($expression,''))";
         }
         $sql = "LOWER(COALESCE($expression,''))";
-        foreach (preg_split('//u', '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك', -1, PREG_SPLIT_NO_EMPTY) as $char) {
+        foreach (preg_split('//u', '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك٫', -1, PREG_SPLIT_NO_EMPTY) as $char) {
             $replacement = self::normalizeCatalog($char);
             $sql = "REPLACE($sql,'$char','$replacement')";
         }
@@ -168,11 +168,12 @@ trait ManagesCatalog
             array_push($args, ...array_values($options));
         }
         if (($q["rms"] ?? "") !== "") {
-            $rms = en($q["rms"]);
+            $rms = self::normalizeCatalog($q["rms"]);
             need(preg_match('/^\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?$/D', $rms), "محدوده توان معتبر نیست.");
             $range = explode("-", $rms);
             $power = $spec("توان اسمی (RMS)");
-            $value = $mysql ? "NULLIF(REGEXP_SUBSTR($power,'[0-9]+[.]?[0-9]*'),'')" : "catalog_number($power)";
+            // MySQL 8 can truncate the fraction on a direct REGEXP_SUBSTR to DECIMAL cast.
+            $value = $mysql ? "NULLIF(CAST(REGEXP_SUBSTR($power,'[0-9]+[.]?[0-9]*') AS CHAR),'')" : "catalog_number($power)";
             $sql .= " AND CAST($value AS DECIMAL(20,6)) BETWEEN ? AND ?";
             $args[] = $range[0];
             $args[] = $range[1] ?? 100000;

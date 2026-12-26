@@ -1,12 +1,13 @@
+import { deliveryForm, fillSavedAddress, provinceField } from "./addresses.js";
 import { createClient } from "./api-client.js";
-import { authPage, profilePage, provinceField } from "./account-pages.js";
+import { authPage, profilePage, guestRecoveryForm } from "./account-pages.js";
 import { configuratorPage, contactPage, warrantyPage, blogPage } from "./store-pages.js";
 import { adminItemReturns } from "./item-returns.js";
 import { factorInput, factorPanel, freightEditor, freightData } from "./admin-tools.js";
 import { adminHeader, adminNav, adminTabs, dashboard, sectionsFor } from "./dashboard.js";
-import { paymentLabels, paymentChoices, summary, shippingSettings, maintenanceInfo, recentErrors, launchSummary, paymentFollowup } from "./checkout.js";
+import { paymentLabels, summary, shippingSettings, maintenanceInfo, recentErrors, launchSummary, paymentFollowup } from "./checkout.js";
 import { esc, num, money, stamp } from "./format.js";
-import { aboutShop, brandMark, channels, directContacts, identitySettings, shopPhoto, terms } from "./identity.js";
+import { aboutShop, brandMark, channels, identitySettings } from "./identity.js";
 import { announcement, contentSettings, guides, guideLinks, guidePage } from "./guides.js";
 import { smsForm, startResendTimer } from "./sms.js";
 import { preferences, readList } from "./preferences.js";
@@ -322,7 +323,7 @@ async function cartPage() {
   return `${head("سبد خرید و تکمیل سفارش")}${announcement(boot.store.banner_cart)}<div class="steps"><span class="${!delivery ? "active" : ""}">۱. بررسی سبد</span><span class="${delivery ? "active" : ""}">۲. اطلاعات تحویل</span><span>۳. ثبت و پرداخت</span></div><div class="cart-layout${delivery ? " delivery-layout" : ""}"><section>${
     !delivery
       ? `${quote.items.map((p, i) => `<article class="card cart-line"><img src="${esc(p.image || "/images/placeholder.svg")}" alt="${esc(p.title)}"><div><h3>${esc(p.title)}</h3><span class="small muted">${money(p.unit_price)} برای هر واحد</span></div><div class="stepper"><button data-cart-qty="${cart.findIndex((c) => c.id === p.id && (c.kind || "product") === p.kind)}" data-delta="-1" aria-label="کاهش تعداد">−</button><span>${num(p.qty)}</span><button data-cart-qty="${cart.findIndex((c) => c.id === p.id && (c.kind || "product") === p.kind)}" data-delta="1" aria-label="افزایش تعداد">+</button></div><div class="price line-price">${num(p.line_total)}<small>تومان</small></div><button class="icon-btn remove" data-remove="${cart.findIndex((c) => c.id === p.id && (c.kind || "product") === p.kind)}" aria-label="حذف ${esc(p.title)}">${icon("trash")}</button></article>`).join("")}<form id="coupon-form" class="card padded"><label class="small" for="coupon">کد تخفیف دارید؟</label><div class="coupon mt"><input id="coupon" name="coupon" value="${esc(coupon)}" placeholder="کد تخفیف" dir="ltr"><button class="btn secondary">بررسی کد</button></div>${quote.coupon_code ? `<p class="small stock-note mt">کد ${esc(quote.coupon_code)} معتبر است؛ تخفیف در مبلغ نهایی لحاظ شده است.</p>` : ""}<div class="form-error" role="alert"></div></form><form id="service-form" class="card padded mt">${select("service_id", "خدمات نصب", [["", "بدون خدمات نصب"], ...boot.services.map((s) => [s.id, `${s.title} — ${money(s.price_toman)}`])], serviceId)}<button class="btn secondary small">محاسبه خدمات</button><p class="small muted mt">درخواست نصب پس از ثبت، نیازمند هماهنگی زمان با فروشگاه است.</p></form>`
-      : `<form id="checkout-form" data-total="${quote.total_amount}" class="card padded"><h2>اطلاعات تحویل</h2>${deliveryAddresses.length ? select("saved_address", "انتخاب از آدرس‌های شما", [["", "آدرس جدید"], ...deliveryAddresses.map((a) => [a.id, a.name + " — " + a.city + "، " + a.address])], deliveryDraft.saved_address) : ""}<div class="form-grid">${field("customer_name", "نام و نام خانوادگی تحویل‌گیرنده", deliveryDraft.customer_name ?? boot.user?.name ?? "", "text", true)}${field("mobile", "شماره همراه", deliveryDraft.mobile ?? boot.user?.phone ?? "", "tel", true)}${provinceField(boot, quote.shipping?.province || deliveryDraft.province)}${field("city", "شهر", deliveryDraft.city ?? "", "text", true)}${field("address", "آدرس کامل", deliveryDraft.address ?? "", "textarea", true, "wide")}${field("postal_code", "کد پستی ۱۰ رقمی", deliveryDraft.postal_code ?? "", "text", true)}</div>${!boot.user ? '<p class="small muted">برای پیگیری از دستگاه دیگر، <a href="/login" class="text-link">وارد حساب شوید</a> یا بعد از خرید در همین مرورگر حساب بسازید. در خرید مهمان، شماره پیگیری را نگه دارید.</p>' : ""}<aside class="checkout-help"><strong>پیش از ثبت سفارش</strong>${guideLinks("", true)}</aside>${paymentChoices(quote, deliveryDraft.payment_method)}</form>`
+      : deliveryForm(boot, quote, deliveryAddresses, deliveryDraft)
   }</section>${summary(quote, !delivery, boot.provinces)}</div>`;
 }
 function orderTimeline(order) {
@@ -355,6 +356,7 @@ async function orderPage(oid, invoice = false) {
   } catch (error) {
     if (error.status !== 403) throw error;
     return `${head("پیگیری سفارش")}<p class="notice">سفارش را با همان مرورگر یا حسابی که خرید را انجام دادید باز کنید. اگر وجه کسر شده، پیش از خرید دوباره با پشتیبانی تماس بگیرید.</p>
+      ${guestRecoveryForm(boot, oid)}
       <div class="button-row"><a class="btn" href="/profile">حساب و سفارش‌ها</a><a class="btn secondary" href="/contact">پشتیبانی</a></div>`;
   }
   const followup = invoice ? "" : paymentFollowup(o, location.search);
@@ -1267,6 +1269,12 @@ document.addEventListener("submit", (e) => {
   e.preventDefault();
   formTask(form, async () => {
     const data = formData(form);
+    if (form.dataset.addressProvince) {
+      await api("auth/addresses/" + encodeURIComponent(form.dataset.addressProvince) + "/province",
+        { method: "PUT", body: data });
+      toast("استان آدرس ذخیره شد.");
+      return route();
+    }
     switch (form.dataset.itemReturn ? "item-return-form" : form.matches("[data-payment-review]") ? "resolve-payment-form" : form.id) {
       case "factor-form": {
         const action = form.dataset.action;
@@ -1351,6 +1359,9 @@ document.addEventListener("submit", (e) => {
         boot = await api("bootstrap");
         toast("رمز تغییر کرد و نشست‌های دیگر پایان یافت.");
         return route();
+      case "restore-guest-form":
+        await api("orders/restore-guest", { method: "POST", body: { id: form.dataset.id, tracking_code: data.tracking_code } });
+        return route();
       case "address-form":
         await api("auth/addresses", { method: "POST", body: data });
         toast("آدرس ذخیره شد.");
@@ -1373,6 +1384,10 @@ document.addEventListener("submit", (e) => {
         serviceId = data.service_id;
         return route();
       case "checkout-form": {
+        if (form.dataset.province !== data.province) {
+          deliveryDraft = data;
+          return route();
+        }
         deliveryDraft = data;
         const stored = sessionStorage.getItem("amir_pending_order");
         if (stored) return submitCheckout(JSON.parse(stored));
@@ -1697,18 +1712,14 @@ document.addEventListener("change", (e) => {
     return route();
   }
   if (e.target.name !== "saved_address") return;
-  const a = deliveryAddresses.find((a) => a.id === e.target.value);
-  const source = a || { name: boot.user?.name, phone: boot.user?.phone };
   const form = e.target.form;
-  for (const [field, key] of [
-    ["customer_name", "name"],
-    ["mobile", "phone"],
-    ["province", "province"],
-    ["city", "city"],
-    ["address", "address"],
-    ["postal_code", "postal_code"],
-  ])
-    form.elements[field].value = source[key] || (field === "province" && form.elements[field].tagName === "SELECT" ? deliveryDraft.province : "");
+  const address = deliveryAddresses.find(a => a.id === e.target.value);
+  const needsReview = fillSavedAddress(form, address, boot.user, deliveryDraft.province);
   deliveryDraft = formData(form);
-  if (form.elements.province.tagName === "SELECT") return route();
+  if (needsReview) {
+    form.elements.province.focus();
+    toast("استان آدرس قدیمی را از فهرست انتخاب کنید تا هزینه ارسال محاسبه شود.", true);
+    return;
+  }
+  return route();
 });

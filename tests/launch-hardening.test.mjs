@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "../src/js/api-client.js";
-import { profilePage, provinceField } from "../src/js/account-pages.js";
+import { profilePage, guestRecoveryForm } from "../src/js/account-pages.js";
+import { provinceField, addressBook, fillSavedAddress, deliveryForm } from "../src/js/addresses.js";
 import { adminItemReturns } from "../src/js/item-returns.js";
 
 test("parallel writes share one lazy bootstrap, browsing does not create a session", async (t) => {
@@ -39,4 +40,24 @@ test("settled item refunds still allow warehouse receipt without another payment
   }, true, () => "fixture");
   assert.match(html, /data-item-return="receive"/);
   assert.doesNotMatch(html, /data-item-return="refund"/);
+});
+
+test("a free-text province cannot silently inherit the previous shipping fee", () => {
+  const boot = { provinces: ["کرمان", "تهران"], user: { name: "Customer" } };
+  const legacy = { id: "old", name: "Customer", province: "ناشناخته", province_needs_review: true };
+  const fields = ["customer_name", "mobile", "city", "postal_code", "province", "address"];
+  const form = { elements: Object.fromEntries(fields.map(key => [key, {}])) };
+  assert.equal(fillSavedAddress(form, legacy, boot.user, "تهران"), true);
+  assert.equal(form.elements.province.value, "");
+  assert.match(addressBook(boot, { user: boot.user, addresses: [legacy] }), /data-address-province="old"/);
+  const quote = { total_amount: 1000, payment: { cod: true }, shipping: { province: "کرمان" } };
+  assert.match(deliveryForm(boot, quote, [legacy], {}), /data-province="کرمان"/);
+});
+
+test("guest recovery prompt only appears for a previous cookie and an old receipt", () => {
+  const id = "ord-" + "a".repeat(32);
+  assert.equal(guestRecoveryForm({}, id), "");
+  assert.equal(guestRecoveryForm({ previous_session: true, user: {} }, id), "");
+  assert.equal(guestRecoveryForm({ previous_session: true }, "ord-k" + "b".repeat(32)), "");
+  assert.match(guestRecoveryForm({ previous_session: true }, id), /restore-guest-form/);
 });

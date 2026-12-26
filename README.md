@@ -15,7 +15,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Amir%20System-2.6.0-E96D36?style=flat-square" alt="امیر سیستم ۲٫۶٫۰" />
+  <img src="https://img.shields.io/badge/Amir%20System-2.6.1-E96D36?style=flat-square" alt="امیر سیستم ۲٫۶٫۱" />
   <img src="https://img.shields.io/badge/PHP-8.2%2B-777BB4?style=flat-square&amp;logo=php&amp;logoColor=white" alt="PHP 8.2 یا بالاتر" />
   <img src="https://img.shields.io/badge/Database-MariaDB%20%7C%20MySQL-4A606D?style=flat-square&amp;logo=mariadb&amp;logoColor=white" alt="MariaDB یا MySQL" />
   <img src="https://img.shields.io/badge/UI-Persian%20%7C%20RTL-39433C?style=flat-square" alt="رابط فارسی و راست‌چین" />
@@ -104,7 +104,7 @@
 
 1. مخزن را دریافت کنید. برای نصب تازه، [ساختار](database/01_schema.sql) و سپس [تنظیمات فروشگاه خالی](database/02_empty_store.sql) را در دیتابیس خالی وارد کنید.
 2. ریشهٔ وب را روی `public/` بگذارید. پوشه‌های `php/` و `database/` و فایل `.env` یک سطح بالاتر از ریشهٔ وب قرار می‌گیرند. برای تنظیم اتصال دیتابیس و `APP_URL` از [قالب تنظیمات](.env.example) استفاده کنید.
-3. مدیر اولیه را در `/setup` ایجاد کنید و سپس کلید نصب را از `.env` پاک کنید. از `/admin` تنظیمات فروش را انجام دهید.
+3. ابتدا `AMIR_MFA_KEY` مستقل را طبق [راهنمای ورود دومرحله‌ای](docs/STORE-FEATURES.fa.md) تنظیم کنید. مدیر را در `/setup` بسازید، `SETUP_TOKEN` را از `.env` پاک کنید و پس از فعال‌سازی ورود دومرحله‌ای و ذخیرهٔ کدهای بازیابی به `/admin` بروید.
 4. [کار نگهداری](php/maintenance.php) را مطابق راهنما در Cron ثبت و وضعیت نصب را با `/healthz` و صفحهٔ سلامت پنل بررسی کنید.
 
 <details>
@@ -173,11 +173,12 @@ php tests/php-contract.php
 php tests/php-health.php
 php tests/php-operations.php
 php tests/php-security.php
+php tests/php-web-jobs.php
 python3 tests/http-workflow.py
 python3 tests/http-security.py
 ```
 
-گردش کار و مهاجرت دیتابیس تا ساختار ۶ روی MariaDB آزمایش شده‌اند. آزمون‌های درگاه از پاسخ شبیه‌سازی‌شده استفاده می‌کنند. روی دامنهٔ مقصد، یک تراکنش کنترل‌شده و بازگشت از درگاه را بررسی کنید.
+تست‌های جست‌وجوی فارسی، فیلترهای کاتالوگ، خرید و سازگاری داده‌های قدیمی در CI با دیتابیس‌های موقت SQLite، MariaDB 10.6 و MySQL 8.0 اجرا می‌شوند. گردش کار و مهاجرت تا ساختار ۶ روی MariaDB آزمایش شده‌اند. آزمون‌های درگاه از پاسخ شبیه‌سازی‌شده استفاده می‌کنند. روی دامنهٔ مقصد، یک تراکنش کنترل‌شده و بازگشت از درگاه را بررسی کنید.
 
 </details>
 

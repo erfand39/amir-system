@@ -97,7 +97,7 @@ trait ManagesShipments
             need(in_array($o["status"], ["pending_payment", "confirmed", "processing"], true),
                 "نشانی سفارش فقط پیش از ارسال قابل اصلاح است.", 409);
             if ((decode_json($o["quote_json"])["shipping"]["mode"] ?? "") === "weight") {
-                need($a["province"] === $o["province"], "برای تغییر استان و محاسبه مجدد هزینه ارسال، سفارش جدید ثبت کنید.", 409);
+                need($a["province"] === Freight::province($o["province"]), "برای تغییر استان و محاسبه مجدد هزینه ارسال، سفارش جدید ثبت کنید.", 409);
             }
             if (array_diff_assoc($a, $o)) {
                 $this->db->run(

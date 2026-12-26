@@ -241,6 +241,8 @@ function run_http(): void
                 $session,
                 [
                     "ip" => $_SERVER["REMOTE_ADDR"] ?? "unknown",
+                    // Never authenticate a user from an unprefixed cookie.
+                    "previous_cookie" => $cfg["secure"] ? ($_COOKIE["as_session"] ?? null) : null,
                     "idempotency_key" => $_SERVER["HTTP_IDEMPOTENCY_KEY"] ?? "",
                     "rotate" => $rotate,
                     "clear_cookie" => function () use ($cfg, $cookie) {

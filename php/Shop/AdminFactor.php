@@ -9,8 +9,30 @@ final class AdminFactor
 
     public static function ready(): bool
     {
-        return preg_match('/^[a-f0-9]{64}$/D', amir_env("AMIR_MFA_KEY") ?: "")
-            && extension_loaded("openssl") && in_array("aes-256-gcm", openssl_get_cipher_methods(), true);
+        $key = amir_env("AMIR_MFA_KEY") ?: "";
+        if (!preg_match('/^[a-f0-9]{64}$/D', $key) || !extension_loaded("openssl")
+            || !function_exists("openssl_encrypt") || !function_exists("openssl_decrypt")
+            || !function_exists("openssl_get_cipher_methods")
+            || !in_array("aes-256-gcm", openssl_get_cipher_methods(), true)) return false;
+        foreach (["SETUP_TOKEN", "AMIR_JOB_KEY", "SMS_OTP_SECRET", "SMS_GATEWAY_TOKEN", "AMIR_BACKUP_PUT_TOKEN", "DB_PASSWORD"] as $name) {
+            if ($key === amir_env($name)) return false;
+        }
+        return true;
+    }
+
+    // Run only during deployment checks. A valid format alone cannot detect a replaced key.
+    public function keyMatchesStore(): bool
+    {
+        if (!self::ready()) return false;
+        try {
+            foreach ($this->shop->db->all("SELECT id,value FROM settings WHERE id LIKE 'mfa:%'") as $row) {
+                $record = json_decode($row["value"], true, 32, JSON_THROW_ON_ERROR);
+                self::open($record["secret"] ?? "", substr($row["id"], 4));
+            }
+            return true;
+        } catch (HttpError | JsonException | TypeError) {
+            return false;
+        }
     }
 
     private static function key(): string

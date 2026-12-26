@@ -106,6 +106,7 @@ function health_report(Shop $shop): array
         $missingFactor = $db->get("SELECT COUNT(*) n FROM users u LEFT JOIN settings s ON s.id=" .
             ($db->driver === "sqlite" ? "('mfa:' || u.id)" : "CONCAT('mfa:', u.id)") .
             " WHERE u.active=1 AND u.role IN ('admin','manager') AND s.id IS NULL");
+        $deployment[] = ["mfa_key", "صحت کلید ورود دومرحله‌ای و تطابق با حساب‌های موجود", (new AdminFactor($shop))->keyMatchesStore()];
         $deployment[] = ["admin_factor", "فعال بودن ورود دومرحله‌ای برای همه مدیران", $admin && AdminFactor::ready() && !(int) $missingFactor["n"]];
         $deployment[] = ["monitor", "پاسخ موفق فروشگاه و پایگاه داده در ۱۵ دقیقهٔ اخیر", $ops["monitor_ok"]];
         foreach (Guides::TITLES as $key => $title) {

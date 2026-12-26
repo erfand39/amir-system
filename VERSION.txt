@@ -1,5 +1,6 @@
 Amir System
-Version 2.6.0
+Version 2.6.1
 PHP and MySQL / MariaDB
 Database pack 1.4.0, schema 6
-See INSTALL-CPANEL.fa.md for fresh installations and upgrades.
+Shared hosting: docs/LIMOO.fa.md
+Standard deployment: INSTALL-CPANEL.fa.md

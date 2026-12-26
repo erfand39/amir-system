@@ -4,6 +4,12 @@ require __DIR__ . "/workflow-fixture.php";
 
 check(rejects(403, fn() => $call("GET", "admin/overview", [], $manager)) &&
     $call("GET", "bootstrap", [], $manager)["mfa_required"], "Manager restricted until enrollment");
+$originalKey = getenv("AMIR_MFA_KEY");
+$factorCheck = new AdminFactor($shop);
+check($factorCheck->keyMatchesStore(), "MFA key matches stored secrets");
+putenv("AMIR_MFA_KEY=" . bin2hex(random_bytes(32)));
+check(AdminFactor::ready() && !$factorCheck->keyMatchesStore(), "A replaced key is detected before deployment");
+putenv("AMIR_MFA_KEY=$originalKey");
 $login = ["phone" => $manager["user"]["phone"], "password" => "Test-workflow-Long-8723"];
 $factor = fn($body, $session) => $call("POST", "auth/factor", $body, $session);
 $signIn = fn($code) => $call("POST", "auth/login", $login + ["factor_code" => $code], []);

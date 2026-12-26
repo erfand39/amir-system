@@ -110,6 +110,10 @@ test "$(request https://shop.test/)" = 200
 test "$(request http://shop.test/cart)" = 302
 test "$(request https://shop.test/api/bootstrap)" = 200
 web grep -q '"checkout_paused":true' /tmp/result
+test "$(request -X POST https://shop.test/ops/run/preflight)" = 404
+test "$(post preflight)" = 200
+web sh -ec 'cd /srv/amir-private; cp -p .env /tmp/fixture-env; sed -i "/^AMIR_MFA_KEY=/d" .env'
+test "$(post preflight)" = 503
 # Exercise the one-time setup, session rotation and owner dashboard against the empty release.
 web bash -e <<'CHECK'
 cd /srv/amir-private
@@ -121,6 +125,9 @@ echo json_encode(["name"=>"Owner Fixture", "phone"=>"09123456789",
     "password"=>bin2hex(random_bytes(16)), "setup_token"=>$cfg["SETUP_TOKEN"]]);
 ' >/tmp/form
 csrf=$(php -r 'echo json_decode(file_get_contents("/tmp/bootstrap"),true)["data"]["csrf"];')
+test "$(curl -sS -b /tmp/cookies -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' \
+  --data-binary @/tmp/form -w '%{http_code}' -o /tmp/unconfigured "$api/setup")" = 503
+cp -p /tmp/fixture-env .env
 curl -fsS -b /tmp/cookies -c /tmp/cookies -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' \
   --data-binary @/tmp/form "$api/setup" >/tmp/setup
 grep -q '__Host-as_session' /tmp/cookies
@@ -144,6 +151,11 @@ $r=json_decode(file_get_contents("/tmp/report"),true)["data"];
 $c=array_column($r["deployment_checks"],"status","id");
 if (!$r["integrity_ok"] || $c["setup_closed"] !== "pass" || $c["checkout"] !== "warn") exit(1);'
 CHECK
+test "$(post preflight)" = 200
+web sh -ec 'cd /srv/amir-private; cp -p .env /tmp/enrolled-env; sed -i "s/^AMIR_MFA_KEY=.*/AMIR_MFA_KEY=$(openssl rand -hex 32)/" .env'
+test "$(post preflight)" = 503
+web cp -p /tmp/enrolled-env /srv/amir-private/.env
+test "$(post preflight)" = 200
 test "$(request https://shop.test/payment/callback)" = 400
 web grep -q 'پیگیری پرداخت' /tmp/result
 test "$(request https://shop.test/admin)" = 200

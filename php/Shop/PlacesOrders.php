@@ -9,8 +9,8 @@ trait PlacesOrders
         need(preg_match('/^09\d{9}$/', $m), "شماره همراه معتبر نیست.");
         $postal = en($d["postal_code"] ?? "");
         need(preg_match('/^\d{10}$/', $postal), "کد پستی باید ۱۰ رقم باشد.");
-        $province = txt($d["province"] ?? "", 2, 80);
-        need(in_array($province, Freight::PROVINCES, true), "استان مقصد را انتخاب کنید.");
+        $province = Freight::province(txt($d["province"] ?? "", 2, 80));
+        need($province !== null, "استان مقصد را انتخاب کنید.");
         return [
             "customer_name" => txt(
                 $d["customer_name"] ?? ($d["name"] ?? ""),
@@ -24,6 +24,41 @@ trait PlacesOrders
             "postal_code" => $postal,
         ];
     }
+    // A previous guest cookie is proof for one specific receipt only. It never
+    // becomes an authenticated session and never links unrelated orders.
+    public function restoreGuestOrder(array $session, mixed $token, array $data): array
+    {
+        $message = "بازیابی سفارش ممکن نشد. شماره پیگیری و مرورگر خرید را بررسی کنید.";
+        $oid = txt($data["id"] ?? "", 1, 64);
+        $tracking = strtoupper(txt($data["tracking_code"] ?? "", 1, 64));
+        need($this->cfg["secure"] && empty($session["user"]) && !empty($session["id"])
+            && is_string($token) && preg_match('/^[a-f0-9]{64}$/D', $token)
+            && preg_match('/^ord-[a-f0-9]{32}$/D', $oid)
+            && preg_match('/^AS-[A-F0-9]{32}$/D', $tracking), $message, 403);
+        $old = hash("sha256", $token);
+        $new = $session["id"];
+        need($old !== $new, $message, 403);
+        return $this->db->tx(function () use ($oid, $tracking, $old, $new, $message) {
+            foreach ([$old, $new] as $id) {
+                need($this->db->lock(
+                    "SELECT id FROM sessions WHERE id=? AND user_id IS NULL AND expires_at>? AND last_seen>?",
+                    [$id, dt(), later(-$this->cfg["idle_minutes"] * 60)],
+                ), $message, 403);
+            }
+            $order = $this->db->lock(
+                "SELECT tracking_code FROM orders WHERE id=? AND user_id IS NULL AND guest_session_id=?", [$oid, $old],
+            );
+            need($order && hash_equals($order["tracking_code"], $tracking), $message, 403);
+            $this->db->run("UPDATE orders SET guest_session_id=? WHERE id=?", [$new, $oid]);
+            foreach ($this->db->all("SELECT id FROM idempotency_keys WHERE order_id=?", [$oid]) as $row) {
+                if (str_starts_with($row["id"], $old . ":")) {
+                    $this->db->run("UPDATE idempotency_keys SET id=? WHERE id=?", [$new . substr($row["id"], 64), $row["id"]]);
+                }
+            }
+            return ["id" => $oid];
+        });
+    }
+
     private function requireOrderAccess(?array $o, array $s): void
     {
         need($o, "سفارش پیدا نشد.", 404);

@@ -76,6 +76,14 @@ $db->run("UPDATE products SET specs_json=? WHERE id=?", [
 ]);
 check($s->products(["q" => "FIX‌TURE", "size" => "5,6", "ohm" => "4", "rms" => "۸۲-۸۳"])["total"] === 1 &&
     $s->products(["rms" => "83-90"])["total"] === 0, "SQL Persian search, numeric range and multiple specs");
+$db->run("UPDATE products SET title=?,specs_json=? WHERE id=?", [
+    "باندِ پايونير سری ك-٣", encode_json(["سایز" => "۶٫۵ اینچ", "امپدانس" => "٤ اهم", "توان اسمی (RMS)" => "۸۲٫۵ وات"]), $item["id"]
+]);
+$persian = ["q" => "پایونیر باند ک‌۳", "size" => "6.5", "ohm" => "۴", "rms" => "۸۲٫۵-۸۲٫۵"];
+check(array_column($s->products($persian)["items"], "id") === [$item["id"]], "Arabic letters, accents, Persian decimals and exact RMS");
+foreach (["size" => "7", "ohm" => "8", "rms" => "80-82.49", "q" => "پایونیر ناموجود"] as $field => $miss) {
+    check($s->products([$field => $miss] + $persian)["total"] === 0, "Independent negative filter: $field");
+}
 $first = $s->products(["sort" => "rating", "limit" => 2])["items"];
 $second = $s->products(["sort" => "rating", "limit" => 1, "page" => 2])["items"];
 check($first[1]["id"] === $second[0]["id"], "stable ordering across pages");
@@ -124,6 +132,20 @@ $body = [
     "payment_method" => "cod",
     "total_amount" => 1,
 ];
+$address = $api->handle("POST", "auth/addresses", ["name" => "مشتری", "phone" => "09123456789"] + $body, [], $session);
+$profileAddress = fn() => $api->handle("GET", "auth/profile", [], [], $session)["addresses"][0];
+$db->run("UPDATE addresses SET province=? WHERE id=?", ["استان كرمان", $address["id"]]);
+check($profileAddress()["province"] === "کرمان" && !$profileAddress()["province_needs_review"], "Normalize recognized legacy spelling");
+check($db->get("SELECT province FROM addresses WHERE id=?", [$address["id"]])["province"] === "استان كرمان", "Reading does not modify address");
+$db->run("UPDATE addresses SET province=? WHERE id=?", ["نام قدیمی", $address["id"]]);
+check($profileAddress()["province_needs_review"], "Unknown legacy province requires a choice");
+$fixProvince = fn($user, $value) => $api->handle("PUT", "auth/addresses/" . $address["id"] . "/province", ["province" => $value], [], $user);
+denied(fn() => $fixProvince($session, "قدیمی"));
+$otherId = $db->get("SELECT id FROM users WHERE phone=?", ["09180000019"])["id"];
+$otherAccount = $s->newSession($otherId);
+denied(fn() => $fixProvince($otherAccount, "تهران"), 404);
+$fixProvince($session, "کرمان");
+check(!$profileAddress()["province_needs_review"] && $profileAddress()["province"] === "کرمان", "Owner can repair a saved address");
 $o = $s->createOrder($body, $session, "php-order-key-00001");
 check($o["total_amount"] === 2150000, "server priced order");
 check(
@@ -295,4 +317,31 @@ check(
     count(($db->driver === "sqlite" ? $db->all("PRAGMA foreign_key_check") : [])) === 0,
     "final foreign keys valid",
 );
+// Model a receipt from before the HTTPS cookie upgrade, in this disposable store only.
+$oldGuest = $s->newSession();
+$freshGuest = $s->newSession();
+$oid = uid("ord-");
+$tracking = strtoupper(uid("AS-"));
+$db->run("INSERT INTO orders(id,tracking_code,guest_session_id,customer_name,mobile,province,city,address,postal_code,
+    status,payment_method,payment_status,subtotal,coupon_amount,shipping_amount,service_amount,total_amount,quote_json,created_at,updated_at)
+    SELECT ?,?,?,customer_name,mobile,province,city,address,postal_code,status,payment_method,payment_status,subtotal,
+    coupon_amount,shipping_amount,service_amount,total_amount,quote_json,created_at,updated_at FROM orders WHERE id=?",
+    [$oid, $tracking, $oldGuest["id"], $o["id"]]);
+$oldKey = "guest-receipt-key-before-upgrade";
+$db->run("INSERT INTO idempotency_keys(id,request_hash,order_id,created_at) VALUES(?,?,?,?)",
+    [$oldGuest["id"] . ":" . $oldKey, hash("sha256", "fixture"), $oid, later(-40 * 86400)]);
+$s->pruneExpiredState();
+check($s->order($oid, $oldGuest)["id"] === $oid, "Old receipt is guest-only");
+$restore = fn($guest, $prior, $code) => $api->handle("POST", "orders/restore-guest",
+    ["id" => $oid, "tracking_code" => $code], [], $guest, ["previous_cookie" => $prior, "ip" => "fixture-restore"]);
+$s->cfg["secure"] = true;
+denied(fn() => $restore($freshGuest, null, $tracking), 403);
+denied(fn() => $restore($freshGuest, $session["token"], $tracking), 403);
+denied(fn() => $restore($freshGuest, $oldGuest["token"], strtoupper(uid("AS-"))), 403);
+denied(fn() => $s->order($oid, $freshGuest), 403);
+$restore($freshGuest, $oldGuest["token"], $tracking);
+check($s->order($oid, $freshGuest)["id"] === $oid && !$s->session($freshGuest["token"])["user"], "Only guest receipt migrates, no account login");
+denied(fn() => $s->order($oid, $oldGuest), 403);
+denied(fn() => $restore($s->newSession(), $oldGuest["token"], $tracking), 403);
+check($api->handle("POST", "orders/recover", ["key" => $oldKey], [], $freshGuest)["id"] === $oid, "Legacy replay protection survives maintenance and recovery");
 echo "PHP contract checks passed: $passed\n";
