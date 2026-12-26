@@ -310,7 +310,7 @@ async function cartPage() {
   try {
     quote = await api("cart/quote", {
       method: "POST",
-      body: { items: cart, province: deliveryDraft.province || "", coupon, service_id: serviceId || undefined },
+      body: { items: cart, province: deliveryDraft.province || "", city: deliveryDraft.city || "", carrier: deliveryDraft.carrier || "", coupon, service_id: serviceId || undefined },
     });
   } catch (e) {
     return `${head("بررسی سبد خرید")}<div class="notice error">${esc(e.message)}</div><div class="button-row">${coupon ? '<button class="btn secondary" data-action="remove-coupon">حذف کد تخفیف</button>' : ""}${serviceId ? '<button class="btn secondary" data-action="remove-service">حذف خدمات نصب</button>' : ""}</div><div class="card padded">${cart.map((c, i) => `<div class="row mt"><span>قلم ${num(i + 1)} — تعداد ${num(c.qty)}</span><button class="btn secondary small" data-cart-qty="${i}" data-delta="-1">کاهش تعداد</button><button class="btn secondary small" data-remove="${i}">حذف از سبد</button></div>`).join("")}</div>`;
@@ -369,7 +369,7 @@ async function orderPage(oid, invoice = false) {
   ]
     .map(
       ([k, v]) =>
-        `<div class="summary-row"><span>${k}</span><strong>${money(v)}</strong></div>`,
+        `<div class="summary-row"><span>${k === "ارسال" ? esc(o.quote?.shipping?.label || k) : k}</span><strong>${k === "ارسال" && o.quote?.shipping?.collect ? "پرداخت کرایه به شرکت حمل" : money(v)}</strong></div>`,
     )
     .join(
       "",
@@ -771,6 +771,7 @@ async function showAdminOrder(oid) {
     <div class="admin-top"><h3>سفارش <bdi dir="ltr">${esc(o.tracking_code)}</bdi></h3><button type="button" class="icon-btn" data-action="close-editor" aria-label="بستن جزئیات">${icon("close")}</button></div>
     <div class="row">${tag(o.status)}${tag(o.payment_status)}<span class="small">${paymentLabels[o.payment_method]}</span></div>
     <p class="small mt">${esc(o.customer_name)} · ${esc(o.mobile)}</p><p class="small">${esc(o.province)}، ${esc(o.city)}، ${esc(o.address)} · ${esc(o.postal_code)}</p>
+    <p class="small">${esc(o.quote?.shipping?.label || "")}</p>
     ${shipmentSummary(o)}${o.transfer_receipt ? `<p class="notice">مرجع اعلام‌شده توسط مشتری <bdi dir="ltr">${esc(o.transfer_receipt.reference)}</bdi> · ${stamp(o.transfer_receipt.submitted_at)}</p>` : ""}
     ${o.status === "payment_review" ? '<p class="notice">وجه پس از آزاد شدن موجودی تأیید شده است. مرجع بازپرداخت را پس از بازگشت واقعی وجه ثبت کنید.</p>' : ""}
     <div class="table-scroll"><table class="data"><thead><tr><th>کالا</th><th>تعداد</th><th>جمع</th></tr></thead><tbody>${o.items.map((i) => `<tr><td class="wrap">${esc(i.title)}</td><td>${num(i.qty)}</td><td>${money(i.line_total)}</td></tr>`).join("")}</tbody></table></div>
@@ -804,7 +805,7 @@ async function printOrderSlip(id, kind) {
   ) : [];
   sheet.innerHTML = `<h1>${kind === "pick" ? "لیست برداشت انبار" : "برچسب ارسال"}</h1><p><bdi>${esc(order.tracking_code)}</bdi></p>${kind === "pick" ?
     `<table class="data"><thead><tr><th scope="col">کالا</th><th scope="col">کد کالا</th><th scope="col">قفسه</th><th scope="col">تعداد</th></tr></thead><tbody>${rows.join("")}</tbody></table>` :
-    `<p>تحویل‌گیرنده ${esc(order.customer_name)} · <bdi>${esc(order.mobile)}</bdi></p><p>${esc(order.province)}، ${esc(order.city)}، ${esc(order.address)}</p><p>کد پستی <bdi>${esc(order.postal_code)}</bdi></p>${order.shipment ? `<p>${esc(order.shipment.carrier)} · <bdi>${esc(order.shipment.tracking_code)}</bdi></p>` : ""}`}`;
+    `<p>${esc(order.quote?.shipping?.label || "")}</p><p>تحویل‌گیرنده ${esc(order.customer_name)} · <bdi>${esc(order.mobile)}</bdi></p><p>${esc(order.province)}، ${esc(order.city)}، ${esc(order.address)}</p><p>کد پستی <bdi>${esc(order.postal_code)}</bdi></p>${order.shipment ? `<p>${esc(order.shipment.carrier)} · <bdi>${esc(order.shipment.tracking_code)}</bdi></p>` : ""}`}`;
   document.body.append(sheet);
   document.body.classList.add("printing-order-slip");
   window.addEventListener("afterprint", () => {
@@ -993,7 +994,7 @@ async function route() {
   if (shippingMode) {
     const syncFields = () => {
       const fields = shippingMode.form.elements;
-      fields.shipping_fee.disabled = ["free", "weight"].includes(shippingMode.value);
+      fields.shipping_fee.disabled = ["free", "weight", "kerman"].includes(shippingMode.value);
       fields.free_shipping_from.disabled = shippingMode.value !== "threshold";
     };
     shippingMode.addEventListener("change", syncFields);
@@ -1384,7 +1385,8 @@ document.addEventListener("submit", (e) => {
         serviceId = data.service_id;
         return route();
       case "checkout-form": {
-        if (form.dataset.province !== data.province) {
+        if (form.dataset.province !== data.province || (form.dataset.regional === "true" &&
+            (form.dataset.city !== data.city.trim() || form.dataset.carrier !== data.carrier))) {
           deliveryDraft = data;
           return route();
         }
@@ -1706,6 +1708,15 @@ document.addEventListener("change", (e) => {
     deliveryDraft.saved_address = "";
     return route();
   }
+  if (e.target.form?.id === "checkout-form" && e.target.form.dataset.regional === "true"
+      && ["carrier", "city", "province"].includes(e.target.name)) {
+    deliveryDraft = formData(e.target.form);
+    if (e.target.name !== "carrier") {
+      deliveryDraft.carrier = "";
+      deliveryDraft.saved_address = "";
+    }
+    return route();
+  }
   if (e.target.name === "province" && e.target.tagName === "SELECT" && e.target.form?.id === "checkout-form") {
     deliveryDraft = formData(e.target.form);
     deliveryDraft.saved_address = "";
@@ -1716,6 +1727,7 @@ document.addEventListener("change", (e) => {
   const address = deliveryAddresses.find(a => a.id === e.target.value);
   const needsReview = fillSavedAddress(form, address, boot.user, deliveryDraft.province);
   deliveryDraft = formData(form);
+  deliveryDraft.carrier = "";
   if (needsReview) {
     form.elements.province.focus();
     toast("استان آدرس قدیمی را از فهرست انتخاب کنید تا هزینه ارسال محاسبه شود.", true);

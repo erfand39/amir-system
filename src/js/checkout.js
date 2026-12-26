@@ -12,9 +12,20 @@ function available(q) {
   return Object.keys(paymentLabels).filter(key => q.payment[key]);
 }
 
+function shippingCost(q) {
+  if (q.shipping?.pending) return "پس از انتخاب مقصد و روش ارسال";
+  if (q.shipping?.collect) return "پس‌کرایه، پرداخت به شرکت حمل";
+  return q.shipping_amount ? money(q.shipping_amount) : "رایگان";
+}
+
 function paymentNotice(q) {
   if (q.checkout_paused) {
     return '<div class="notice" role="status">ثبت سفارش جدید موقتاً متوقف است. سبد خریدتان را می‌توانید ویرایش کنید. <a class="text-link" href="/contact">تماس با فروشگاه</a></div>';
+  }
+  if (q.shipping?.pending) return '<p class="notice">استان، شهر و روش ارسال را مشخص کنید.</p>';
+  if (q.shipping?.mode === "kerman" && q.shipping.carrier !== "local") {
+    return '<p class="notice">پرداخت بهای کالا در محل فقط در شهر کرمان ممکن است.' +
+      (available(q).length ? "" : " پرداخت غیرحضوری هنوز فعال نیست و ثبت سفارش برای این مقصد امکان ندارد.") + '</p>';
   }
   const limit = q.cod_max_total && q.total_amount > q.cod_max_total
     ? `<p class="small muted">پرداخت در محل فقط برای سفارش‌های تا ${money(q.cod_max_total)} امکان‌پذیر است.</p>`
@@ -34,33 +45,34 @@ export function paymentChoices(q, preferred) {
     <p class="small muted">با ثبت سفارش، موجودی رزرو می‌شود و شماره پیگیری می‌گیرید.${methods.includes("online") ? " پرداخت آنلاین پس از تأیید درگاه نهایی می‌شود." : ""}</p>
     <div class="form-error" role="alert"></div>
     <div class="button-row checkout-actions">
-      <button class="btn" type="submit" ${methods.length ? "" : "disabled"}>ثبت سفارش · ${money(q.total_amount)} ${icon("arrow")}</button>
+      <button class="btn" type="submit" ${methods.length ? "" : "disabled"}>ثبت سفارش${q.shipping?.pending ? "" : " · " + money(q.total_amount)} ${icon("arrow")}</button>
       <a class="btn secondary" href="/cart">بازگشت به سبد</a>
     </div>`;
 }
 
 export function summary(q, cartStep, provinces = []) {
   const shipping = q.shipping;
-  const destination = shipping?.mode === "weight" ? `
+  const regional = shipping?.mode === "kerman";
+  const destination = regional ? '<p class="small muted">ارسال رایگان و پرداخت در محل فقط برای شهر کرمان است. کرایه تیپاکس و ماهکس جداگانه هنگام تحویل پرداخت می‌شود.</p>' : shipping?.mode === "weight" ? `
     ${cartStep ? select("destination", "استان مقصد", [["", "انتخاب استان"], ...provinces.map(p => [p,p])], shipping.province, true) : ""}
     <p class="small muted">وزن مرسوله ${num(shipping.grams)} گرم · تعرفه ${num(shipping.kg)} کیلوگرم</p>` : "";
   const rows = cartStep ? [["بهای کالاها", money(q.subtotal)]] : [];
   if (cartStep && q.coupon_amount) rows.push(["تخفیف کوپن", money(-q.coupon_amount)]);
-  if (cartStep && !shipping?.needs_province) rows.push(["ارسال", q.shipping_amount ? money(q.shipping_amount) : "رایگان"]);
+  if (cartStep && !shipping?.needs_province) rows.push([esc(shipping?.label || "ارسال"), shippingCost(q)]);
   if (cartStep && q.service) rows.push([esc(q.service.title), q.service_amount ? money(q.service_amount) : "رایگان"]);
   const remaining = q.shipping?.remaining;
   const shippingHint = remaining > 0
     ? `<p class="small muted">با ${money(remaining)} خرید بیشتر، ارسال رایگان می‌شود. ملاک، جمع بهای کالاها پیش از کسر کوپن است.</p>`
     : "";
-  const proceed = cartStep && !shipping?.needs_province && available(q).length
+  const proceed = cartStep && !shipping?.needs_province && (regional ? !q.checkout_paused : available(q).length)
     ? `<a class="btn block" href="/cart?step=delivery">ادامه و اطلاعات تحویل ${icon("arrow")}</a>`
     : "";
   return `<aside class="card summary"><h2>خلاصه سفارش</h2>${cartStep ? "" : deliveryReview(q)}
     ${rows.map(([label, value]) => `<div class="summary-row"><span>${label}</span><b>${value}</b></div>`).join("")}
     ${destination}${shippingHint}
-    ${shipping?.needs_province ? '<p class="notice">برای محاسبه هزینه ارسال و مبلغ نهایی، استان مقصد را انتخاب کنید.</p>' : `<div class="summary-total"><span class="small">مبلغ نهایی</span>
+    ${shipping?.pending ? '<p class="notice">مبلغ نهایی پس از انتخاب مقصد و روش ارسال مشخص می‌شود.</p>' : shipping?.needs_province ? '<p class="notice">برای محاسبه هزینه ارسال و مبلغ نهایی، استان مقصد را انتخاب کنید.</p>' : `<div class="summary-total"><span class="small">مبلغ نهایی</span>
       <div class="price">${num(q.total_amount)}<small>تومان</small></div>
-    </div>`}${cartStep && (!shipping?.needs_province || q.checkout_paused) ? paymentNotice(q) : ""}${proceed}</aside>`;
+    </div>`}${cartStep && ((!regional && !shipping?.needs_province) || q.checkout_paused) ? paymentNotice(q) : ""}${proceed}</aside>`;
 }
 
 function deliveryReview(q) {
@@ -70,7 +82,7 @@ function deliveryReview(q) {
       <b>${money(item.line_total)}</b></div>`).join("")}
     ${q.coupon_amount ? `<div class="summary-row"><span>تخفیف</span><b>${money(-q.coupon_amount)}</b></div>` : ""}
     ${q.service ? `<div class="summary-row"><span>${esc(q.service.title)}</span><b>${q.service_amount ? money(q.service_amount) : "رایگان"}</b></div>` : ""}
-    <div class="summary-row"><span>ارسال</span><b>${q.shipping_amount ? money(q.shipping_amount) : "رایگان"}</b></div>
+    <div class="summary-row"><span>${esc(q.shipping?.label || "ارسال")}</span><b>${shippingCost(q)}</b></div>
     <a class="text-link small" href="/cart">ویرایش سبد</a>
   </details>`;
 }
@@ -78,6 +90,7 @@ function deliveryReview(q) {
 export function shippingSettings(data) {
   return `${select("shipping_mode", "شیوه محاسبه ارسال", [
     ["threshold", "ارسال رایگان از مبلغ مشخص"],
+    ["kerman", "شهر کرمان رایگان، پست وزنی یا پس‌کرایه"],
     ["flat", "هزینه ثابت برای همه سفارش‌ها"],
     ["weight", "بر اساس وزن و استان مقصد"],
     ["free", "رایگان برای همه سفارش‌ها"],
@@ -85,7 +98,7 @@ export function shippingSettings(data) {
   ${field("shipping_fee", "تعرفه ثابت ارسال (تومان)", data.shipping_fee, "number", true)}
   ${field("free_shipping_from", "حد خرید برای ارسال رایگان (تومان)", data.free_shipping_from, "number", true)}
   ${field("cod_max_total", "سقف پرداخت در محل (تومان، صفر یعنی بدون سقف)", data.cod_max_total ?? 0, "number", true)}
-  <p class="small muted wide">در حالت مبلغ مشخص، جمع قیمت کالاها پیش از تخفیف کوپن و بدون خدمات نصب ملاک است. سقف پرداخت در محل روی مبلغ نهایی اعمال می‌شود. برای تعیین سقف در فروشگاه فعال، یک روش پرداخت جایگزین هم تنظیم کنید.</p>`;
+  <p class="small muted wide">در روش کرمان، پست فقط با تعرفه مثبت وزن و استان نمایش داده می‌شود. تیپاکس و ماهکس پس‌کرایه‌اند. در حالت مبلغ مشخص، جمع قیمت کالاها پیش از تخفیف کوپن و بدون خدمات نصب ملاک است. سقف پرداخت در محل روی مبلغ نهایی اعمال می‌شود. برای تعیین سقف در فروشگاه فعال، یک روش پرداخت جایگزین هم تنظیم کنید.</p>`;
 }
 
 export function launchSummary(data) {

@@ -203,10 +203,12 @@ trait QuotesCart
             $discount = min($subtotal, $discount);
         }
         $settings = $snapshot["store"] ?? $this->setting("store");
-        $delivery = ($settings["shipping_mode"] ?? "") === "weight"
-            ? ($snapshot ? Freight::calculate($required, "", $snapshot["freight"], $snapshot["weights"])
-                : Freight::quote($this, $required, $d, $locked))
-            : CheckoutPolicy::shipping($settings, $subtotal);
+        $delivery = match ($settings["shipping_mode"] ?? "") {
+            "kerman" => Freight::kerman($this, $required, $d, $locked),
+            "weight" => ($snapshot ? Freight::calculate($required, "", $snapshot["freight"], $snapshot["weights"])
+                : Freight::quote($this, $required, $d, $locked)),
+            default => CheckoutPolicy::shipping($settings, $subtotal),
+        };
         $shipping = $delivery["amount"];
         $service = null;
         $serviceAmount = 0;
@@ -222,6 +224,11 @@ trait QuotesCart
         }
         $total = $subtotal - $discount + $shipping + $serviceAmount;
         need($total > 0 && $total <= 1000000000000, "مبلغ سفارش معتبر نیست.");
+        $payment = CheckoutPolicy::methods($settings, $this->cfg, $total);
+        if (!empty($delivery["needs_province"]) || !empty($delivery["pending"])) {
+            $payment = array_fill_keys(array_keys($payment), false);
+        }
+        if ($delivery["mode"] === "kerman" && $delivery["carrier"] !== "local") $payment["cod"] = false;
         return [
             "items" => $display,
             "expanded_items" => $lines,
@@ -231,9 +238,7 @@ trait QuotesCart
             "shipping_amount" => $shipping,
             "shipping" => $delivery,
             "checkout_paused" => !empty($settings["checkout_paused"]),
-            "payment" => !empty($delivery["needs_province"])
-                ? ["cod" => false, "online" => false, "transfer" => false]
-                : CheckoutPolicy::methods($settings, $this->cfg, $total),
+            "payment" => $payment,
             "cod_max_total" => $settings["cod_enabled"] ? (int) ($settings["cod_max_total"] ?? 0) : 0,
             "service_amount" => $serviceAmount,
             "total_amount" => $total,

@@ -34,12 +34,17 @@ export function addressBook(boot, user) {
 }
 
 export function deliveryForm(boot, quote, deliveryAddresses, deliveryDraft) {
-  return `<form id="checkout-form" data-total="${quote.total_amount}" data-province="${esc(quote.shipping?.province || deliveryDraft.province || "")}" class="card padded"><h2>اطلاعات تحویل</h2>
+  const shipping = quote.shipping;
+  const regional = shipping?.mode === "kerman";
+  const carriers = regional ? Object.entries(shipping.choices) : [];
+  return `<form id="checkout-form" data-regional="${regional}" data-city="${esc(shipping?.city || "")}" data-carrier="${esc(shipping?.carrier || "")}" data-total="${quote.total_amount}" data-province="${esc(quote.shipping?.province || deliveryDraft.province || "")}" class="card padded"><h2>اطلاعات تحویل</h2>
     ${deliveryAddresses.length ? select("saved_address", "انتخاب از آدرس‌های شما", [["", "آدرس جدید"], ...deliveryAddresses.map((a) => [a.id, a.name + " — " + a.city + "، " + a.address + (a.province_needs_review ? " (انتخاب استان)" : "")])], deliveryDraft.saved_address) : ""}<div class="form-grid">
     ${field("customer_name", "نام و نام خانوادگی تحویل‌گیرنده", deliveryDraft.customer_name ?? boot.user?.name ?? "", "text", true)}
     ${field("mobile", "شماره همراه", deliveryDraft.mobile ?? boot.user?.phone ?? "", "tel", true)}
     ${provinceField(boot, quote.shipping?.province || deliveryDraft.province)}
     ${field("city", "شهر", deliveryDraft.city ?? "", "text", true)}
+    ${carriers.length ? select("carrier", "روش ارسال", [["", "انتخاب روش ارسال"], ...carriers], shipping.carrier, true) : ""}
+    ${regional && carriers.length && !shipping.choices.local && !shipping.choices.post ? '<p class="small muted">تعرفه پست این مقصد هنوز تعیین نشده است.</p>' : ""}
     ${field("address", "آدرس کامل", deliveryDraft.address ?? "", "textarea", true, "wide")}
     ${field("postal_code", "کد پستی ۱۰ رقمی", deliveryDraft.postal_code ?? "", "text", true)}</div>
     ${!boot.user ? '<p class="small muted">برای پیگیری از دستگاه دیگر، <a href="/login" class="text-link">وارد حساب شوید</a> یا بعد از خرید در همین مرورگر حساب بسازید. در خرید مهمان، شماره پیگیری را نگه دارید.</p>' : ""}<aside class="checkout-help"><strong>پیش از ثبت سفارش</strong>

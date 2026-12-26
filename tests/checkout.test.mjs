@@ -63,3 +63,14 @@ test("payment return hints never override server-side confirmation", () => {
   assert.equal(paymentFollowup(order, "?payment=verified"), "");
   assert.equal(paymentFollowup({...order, payment_status:"paid"}, "?payment=check"), "");
 });
+
+test("Kerman checkout distinguishes freight collect from local free delivery", () => {
+  const q = { ...quote, shipping_amount: 0, shipping: {mode:"kerman", pending:true}, payment:{} };
+  assert.match(summary(q,true), /step=delivery/);
+  assert.doesNotMatch(summary({...q,checkout_paused:true},true), /step=delivery/);
+  assert.match(paymentChoices(q), /disabled/);
+  q.shipping = {mode:"kerman", carrier:"mahex", collect:true, label:"ماهکس (پس‌کرایه)"};
+  assert.match(summary(q,false), /ماهکس.*پس‌کرایه، پرداخت به شرکت حمل/);
+  assert.doesNotMatch(paymentChoices(q,"cod"), /value="cod"/);
+  assert.match(paymentChoices(q), /پرداخت غیرحضوری هنوز فعال نیست/);
+});

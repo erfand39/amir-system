@@ -96,7 +96,12 @@ trait ManagesShipments
             need($o, "سفارش پیدا نشد.", 404);
             need(in_array($o["status"], ["pending_payment", "confirmed", "processing"], true),
                 "نشانی سفارش فقط پیش از ارسال قابل اصلاح است.", 409);
-            if ((decode_json($o["quote_json"])["shipping"]["mode"] ?? "") === "weight") {
+            $mode = decode_json($o["quote_json"])["shipping"]["mode"] ?? "";
+            if ($mode === "kerman") {
+                need($a["province"] === $o["province"] && $a["city"] === $o["city"],
+                    "برای تغییر شهر یا استان سفارش جدید ثبت کنید.", 409);
+            }
+            if ($mode === "weight") {
                 need($a["province"] === Freight::province($o["province"]), "برای تغییر استان و محاسبه مجدد هزینه ارسال، سفارش جدید ثبت کنید.", 409);
             }
             if (array_diff_assoc($a, $o)) {

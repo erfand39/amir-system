@@ -73,6 +73,45 @@ final class Freight
         });
     }
 
+    public static function localCity(string $province, string $city): bool
+    {
+        return $province === "کرمان" && in_array(strtr(trim($city), ["ك" => "ک"]), ["کرمان", "شهر کرمان"], true);
+    }
+
+    public static function kerman(Shop $shop, array $required, array $data, bool $final): array
+    {
+        $province = txt($data["province"] ?? "", 0, 80);
+        if ($province !== "") $province = self::province($province);
+        need($province !== null, "استان معتبر نیست.");
+        $city = txt($data["city"] ?? "", 0, 80);
+        $local = self::localCity($province, $city);
+        $carrier = txt($data["carrier"] ?? "", 0, 20);
+        $ready = $province !== "" && mb_strlen($city) >= 2;
+        $choices = [];
+        $post = null;
+        if ($ready && $local) {
+            $choices = ["local" => "ارسال رایگان در شهر کرمان"];
+            if (!$final && $carrier === "") $carrier = "local";
+        } elseif ($ready) {
+            $choices = ["tipax" => "تیپاکس (پس‌کرایه)", "mahex" => "ماهکس (پس‌کرایه)"];
+            if ($shop->setting("freight", null)) {
+                $post = self::quote($shop, $required, $data, false);
+                if ($post["amount"] > 0) $choices["post"] = "پست";
+            }
+        }
+        if ($final) {
+            need(isset($data["expected_total"]), "مبلغ نهایی را دوباره بررسی کنید.", 409);
+            need(isset($choices[$carrier]), "روش ارسال برای این مقصد معتبر نیست.", 409);
+        }
+        if (!isset($choices[$carrier])) $carrier = "";
+        return [
+            "mode" => "kerman", "province" => $province, "city" => $city,
+            "carrier" => $carrier, "choices" => $choices, "label" => $choices[$carrier] ?? "",
+            "pending" => $carrier === "", "collect" => in_array($carrier, ["tipax", "mahex"], true),
+            "amount" => $carrier === "post" ? $post["amount"] : 0,
+        ] + ($carrier === "post" ? $post : []);
+    }
+
     public static function quote(Shop $shop, array $required, array $data, bool $final): array
     {
         $config = $shop->setting("freight", null);
