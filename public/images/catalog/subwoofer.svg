@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="600" y2="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f8f6f1"/>
+      <stop offset="100%" stop-color="#ece8df"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="600" rx="28" fill="url(#bg)"/>
+  <rect x="24" y="24" width="552" height="552" rx="20" fill="none" stroke="#d8d2c5" stroke-width="2"/>
+  <text x="300" y="84" text-anchor="middle" font-family="Vazirmatn, Tahoma, sans-serif" font-size="18" font-weight="700" fill="#e96d36" letter-spacing="2">SUBWOOFER SPL / SQ</text>
+  <circle cx="300" cy="250" r="145" fill="#151a17" stroke="#e96d36" stroke-width="8"/><circle cx="300" cy="250" r="112" fill="#232b26" stroke="#3f4a43" stroke-width="6"/><circle cx="300" cy="250" r="58" fill="#151a17" stroke="#e96d36" stroke-width="4"/><path d="M272 250h56" stroke="#e96d36" stroke-width="5" stroke-linecap="round"/>
+  <text x="300" y="465" text-anchor="middle" font-family="Vazirmatn, Tahoma, sans-serif" font-size="30" font-weight="800" fill="#1d2420">ساب‌ووفر خودرو</text>
+  <text x="300" y="508" text-anchor="middle" font-family="Vazirmatn, Tahoma, sans-serif" font-size="19" font-weight="600" fill="#667069">امیر سیستم | تجهیزات تخصصی صوتی خودرو</text>
+</svg>
