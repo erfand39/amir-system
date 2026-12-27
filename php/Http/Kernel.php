@@ -40,12 +40,22 @@ function run_http(): void
         need(in_array($method, ["GET", "HEAD", "POST", "PUT", "DELETE"], true), "روش درخواست مجاز نیست.", 405);
         need(!str_contains($path, "//") && !str_contains($path, "\\") && !preg_match('/[\x00-\x1f\x7f]/', $path), "نشانی درخواست معتبر نیست.", 400);
         if (str_starts_with($path, "/api/")) {
+            header("X-Robots-Tag: noindex");
             need(rawurldecode($path) === $path || preg_match('#^/api/(products|articles)/[^/]+$#', $path), "از نشانی استاندارد درخواست استفاده کنید.", 400);
         }
         $bootstrap = rtrim($path, "/") === "/api/bootstrap" && ($_GET["view"] ?? "") !== "1";
         if ($path === "/robots.txt") {
             header("Content-Type: text/plain; charset=utf-8");
-            echo "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /ops/\nDisallow: /payment/\nDisallow: /admin\nDisallow: /setup\nDisallow: /profile\nDisallow: /cart\nDisallow: /order/\nDisallow: /invoice/\nDisallow: /login\nDisallow: /register\n";
+            // Allow rendering of public pages without opening session or admin routes to crawlers.
+            echo "User-agent: *\nAllow: /\nDisallow: /api/\n";
+            foreach ([
+                "bootstrap?view=1$", "bootstrap?view=1&home=1$", "home$",
+                "products$", "products?", "products/", "reviews?product_id=",
+                "articles$", "articles/", "guides/",
+            ] as $resource) {
+                echo "Allow: /api/" . $resource . "\n";
+            }
+            echo "Disallow: /ops/\nDisallow: /payment/\nDisallow: /admin\nDisallow: /setup\nDisallow: /profile\nDisallow: /cart\nDisallow: /order/\nDisallow: /invoice/\nDisallow: /login\nDisallow: /register\n";
             if ($cfg["origin"]) {
                 echo "Sitemap: " . $cfg["origin"] . "/sitemap.xml\n";
             }

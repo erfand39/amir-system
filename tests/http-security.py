@@ -29,6 +29,12 @@ with tempfile.TemporaryDirectory(prefix='amir-security-') as tmp:
    assert data and headers.get_content_type()==mime,(path,headers)
   for path in ['/api/bootstrap?view=1&home=1','/api/products','/api/bundles']:
    raw,h=req(path);assert not h.get('Set-Cookie');count+=1
+  robots=req('/robots.txt')[0].decode().splitlines()
+  assert 'Disallow: /api/' in robots and 'Allow: /api/bootstrap' not in robots
+  for resource in ['bootstrap?view=1$', 'bootstrap?view=1&home=1$', 'products/', 'products?', 'reviews?product_id=', 'articles/', 'guides/']:
+   assert 'Allow: /api/'+resource in robots
+  assert req('/api/products')[1]['X-Robots-Tag']=='noindex'
+  assert not req('/category')[1].get('X-Robots-Tag')
   req('/api/contact','POST',{}, {},419)
   raw,h=req('/api/bootstrap');csrf=json.loads(raw)['data']['csrf']
   assert h.get('Cache-Control')=='no-store' and 'object-src' in h.get('Content-Security-Policy','')
