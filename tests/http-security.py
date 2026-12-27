@@ -56,6 +56,14 @@ with tempfile.TemporaryDirectory(prefix='amir-security-') as tmp:
   markup=req(url)[0].decode()
   node=json.loads(re.search(r'<script type="application/ld\+json">(.+?)</script>',markup).group(1))
   assert node['@type']=='Product' and node['offers']['price']==product['price_toman']*10
+  assert node['offers']['url']==origin+url and node['offers']['priceCurrency']=='IRR'
+  assert '<h1>'+product['title']+'</h1>' in markup and '1,000,000 تومان' in markup
+  assert 'class="boot"' not in markup
+  crumbs=json.loads(re.findall(r'<script type="application/ld\+json">(.+?)</script>',markup)[1])
+  assert crumbs['@type']=='BreadcrumbList' and crumbs['itemListElement'][-1]['name']==product['title']
+  category=crumbs['itemListElement'][-2]['item'].removeprefix(origin)
+  assert category.startswith('/category/') and 'href="'+category+'"' in req('/category')[0].decode()
+  assert 'href="'+url+'"' in req(category)[0].decode()
   sitemap=req('/sitemap.xml')[0].decode()
   assert '/category/' in sitemap and origin+'/sitemap.xml' in req('/robots.txt')[0].decode()
   for guide in ['terms','privacy','delivery','returns','faq']:
