@@ -11,6 +11,21 @@ function external(url, label) {
   return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label} ${icon("arrow")}</a>`;
 }
 
+function trustSeal(value) {
+  if (!value) return "";
+  let url;
+  try { url = new URL(value); } catch { return ""; }
+  if (url.origin !== "https://trustseal.enamad.ir" || url.username || url.password) return "";
+  const id = url.searchParams.get("id");
+  const code = url.searchParams.get("Code");
+  if (!id || !/^[0-9]+$/.test(id)) return "";
+  if (!code || !/^[a-zA-Z0-9_-]+$/.test(code)) return external(url.href, "استعلام اینماد");
+  const query = esc(new URLSearchParams({ id, Code: code }).toString());
+  return `<a class="trust-seal" href="https://trustseal.enamad.ir/?${query}" target="_blank" rel="noopener" referrerpolicy="origin">
+    <img src="https://trustseal.enamad.ir/logo.aspx?${query}" referrerpolicy="origin" code="${code}" alt="استعلام اینماد" loading="lazy" width="100" height="110">
+  </a>`;
+}
+
 export function channels(s) {
   const map = s.map_url || (s.latitude != null && s.longitude != null
     ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(s.latitude + "," + s.longitude) : "");
@@ -18,7 +33,7 @@ export function channels(s) {
     s.whatsapp && external("https://wa.me/" + s.whatsapp, "واتساپ"),
     s.instagram && external("https://www.instagram.com/" + s.instagram + "/", "اینستاگرام"),
     map && external(map, "مسیریابی"),
-    s.enamad_url && external(s.enamad_url, "استعلام اینماد"),
+    trustSeal(s.enamad_url),
   ].filter(Boolean);
   return links.length ? `<nav class="store-channels" aria-label="راه‌های ارتباطی و استعلام">${links.join("")}</nav>` : "";
 }

@@ -271,8 +271,9 @@
   .shop-photo { display:block; width:100%; object-fit:cover; }
   .shop-story .shop-photo { height:100%; max-height:540px; }
   .contact-info .shop-photo { margin-top:22px; aspect-ratio:16/9; border-radius:16px; }
-  .store-channels { display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; }
+  .store-channels { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-top:20px; }
   .store-channels a { display:inline-flex; align-items:center; gap:10px; min-height:44px; padding:8px 14px; border:1px solid color-mix(in srgb, currentColor 23%, transparent); border-radius:12px; font-weight:700; font-size:.89rem; }
+  .store-channels .trust-seal img { object-fit:contain; background:white; color:#191b20; border-radius:8px; }
   .store-channels svg { width:16px; height:16px; transform:rotate(45deg); }
   .store-channels a:is(:hover,:focus-visible) { color:#191b20; background:#ff803d; border-color:#ff803d; }
   .shop-contacts { margin-block:20px; }

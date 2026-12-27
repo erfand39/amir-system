@@ -32,3 +32,14 @@ test("health includes the backup and monitoring dates", () => {
   assert.match(html,/۳۰ ساعت اخیر/);
   assert.match(html,/نیازمند بررسی/);
 });
+
+test("official seal links and image share the verified host and parameters", () => {
+  const render = enamad_url => channels({ enamad_url });
+  const base = "https://trustseal.enamad.ir/";
+  const html = render(base + "?id=123&Code=abc12");
+  for (const path of ["", "logo.aspx"]) assert.ok(html.includes(base + path + "?id=123&amp;Code=abc12"));
+  assert.equal(html.match(/referrerpolicy="origin"/g).length, 2);
+  assert.match(html, /code="abc12"/);
+  assert.doesNotMatch(render(base + "?id=123"), /<img/);
+  assert.equal(render("https://trustseal.enamad.ir.example.org/?id=123&Code=test"), "");
+});

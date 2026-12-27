@@ -1,9 +1,9 @@
-const CACHE = "amir-shell-v2.6.1-7a5ed0f7-74495429";
+const CACHE = "amir-shell-v2.6.1-d8ab4db8-4d5cc353";
 const ASSETS = [
   "/assets/Vazirmatn.woff2",
   "/offline.html",
-  "/assets/style.2.6.1.74495429.min.css",
-  "/assets/app.2.6.1.7a5ed0f7.min.js",
+  "/assets/style.2.6.1.4d5cc353.min.css",
+  "/assets/app.2.6.1.d8ab4db8.min.js",
   "/images/placeholder.svg",
   "/images/icons/icon-192.png",
 ];
