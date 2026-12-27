@@ -65,6 +65,8 @@ with tempfile.TemporaryDirectory(prefix='amir-security-') as tmp:
   assert category.startswith('/category/') and 'href="'+category+'"' in req('/category')[0].decode()
   assert 'href="'+url+'"' in req(category)[0].decode()
   sitemap=req('/sitemap.xml')[0].decode()
+  assert origin+category in sitemap and '/category/amps' not in sitemap
+  assert b'noindex,follow' in req('/category/amps')[0] and b'noindex' not in req(category)[0]
   assert '/category/' in sitemap and origin+'/sitemap.xml' in req('/robots.txt')[0].decode()
   for guide in ['terms','privacy','delivery','returns','faq']:
    path='/'+guide

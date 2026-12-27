@@ -65,7 +65,8 @@ function run_http(): void
             foreach (array_keys(Guides::TITLES) as $slug) {
                 $paths[] = "/" . $slug;
             }
-            foreach ($db->all("SELECT slug FROM categories ORDER BY slug") as $cat) {
+            foreach ($db->all("SELECT c.slug FROM categories c
+                WHERE EXISTS (SELECT 1 FROM products p WHERE p.category_id=c.id AND p.active=1) ORDER BY c.slug") as $cat) {
                 $paths[] = "/category/" . rawurlencode($cat["slug"]);
             }
             foreach (

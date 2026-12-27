@@ -50,6 +50,7 @@ final class Metadata
         $title = self::LABELS[$path] ?? "";
         $description = self::DESCRIPTIONS[$path] ?? $store["tagline"] ?? "";
         $extra = "";
+        $emptyCategory = false;
         $parents = ["/" => $name];
         if ($path === "/" || $path === "/category") {
             $categories = $shop->db->all("SELECT c.slug,c.title FROM categories c
@@ -108,7 +109,9 @@ final class Metadata
                 need($row, "دسته پیدا نشد.", 404);
                 $parents["/category"] = "محصولات";
                 $products = $shop->db->all("SELECT slug,title FROM products WHERE active=1 AND category_id=? ORDER BY title,id LIMIT 200", [$row["id"]]);
-                $extra = self::links($products, "/product/");
+                $emptyCategory = !$products;
+                $extra = $emptyCategory ? "<p>در حال حاضر محصولی در این دسته موجود نیست.</p>"
+                    : self::links($products, "/product/");
                 $description = "قیمت و مشخصات " . $row["title"] . " را در " . $name . " کرمان مقایسه کنید.";
                 $node["@type"] = "CollectionPage";
             }
@@ -153,6 +156,7 @@ final class Metadata
             . '<meta property="og:locale" content="fa_IR"><meta property="og:site_name" content="' . $esc($name) . '">'
             . '<meta name="twitter:card" content="summary_large_image">'
             . self::schema($node);
+        if ($emptyCategory) $tags .= '<meta name="robots" content="noindex,follow">';
         $nav = [];
         $crumbs = [];
         if ($path !== "/") {
