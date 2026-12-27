@@ -33,7 +33,7 @@ if (
     str_starts_with($path, "/api/") ||
     in_array(
         $path,
-        ["/payment/callback", "/healthz", "/sitemap.xml", "/robots.txt"],
+        ["/payment/callback", "/payment/sep/callback", "/healthz", "/sitemap.xml", "/robots.txt"],
         true,
     )
 ) {

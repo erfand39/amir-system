@@ -21,6 +21,9 @@ with tempfile.TemporaryDirectory(prefix='amir-security-') as tmp:
   return payload,res.headers
  try:
   wait_for_router(proc, port)
+  req('/payment/sep/callback',status=405)
+  req('/payment/sep/callback','POST',b'ResNum=bad',{'Content-Type':'application/x-www-form-urlencoded'},400)
+  req('/payment/sep/callback','POST',b'ResNum='+b'a'*32,{'Content-Type':'application/x-www-form-urlencoded'},404)
   for path,mime in [('/assets/Vazirmatn.woff2','font/woff2'),('/images/sound-stage-720.jpg','image/jpeg'),('/offline.html','text/html'),('/404.html','text/html')]:
    data,headers=req(path)
    assert data and headers.get_content_type()==mime,(path,headers)

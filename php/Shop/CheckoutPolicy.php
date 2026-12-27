@@ -22,7 +22,12 @@ final class CheckoutPolicy
 
     public static function online(array $cfg): bool
     {
-        return !empty($cfg["merchant"]) && !empty($cfg["origin"])
+        $gateway = $cfg["gateway"] ?? "zarinpal";
+        if ($gateway === "sep") {
+            return (bool) preg_match('/^[1-9][0-9]{0,9}$/D', (string) ($cfg["sep_terminal"] ?? ""))
+                && Operations::validOrigin($cfg["origin"] ?? "") && extension_loaded("curl");
+        }
+        return $gateway === "zarinpal" && !empty($cfg["merchant"]) && !empty($cfg["origin"])
             && (empty($cfg["production"]) || (empty($cfg["sandbox"])
                 && Operations::validOrigin($cfg["origin"]) && extension_loaded("curl")));
     }

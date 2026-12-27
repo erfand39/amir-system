@@ -74,6 +74,7 @@ function health_report(Shop $shop): array
             ["unrestricted_payment", "امکان پرداخت بالاتر از سقف پرداخت در محل",
                 !$methods["cod"] || empty($store["cod_max_total"]) || $methods["online"] || $methods["transfer"]],
             ["transfer", "راهنمای واریز برای روش بانکی فعال", !$store["transfer_enabled"] || $methods["transfer"]],
+            ["gateway_sep", "پیکربندی پایانه سپ", ($cfg["gateway"] ?? "zarinpal") !== "sep" || CheckoutPolicy::online($cfg)],
             ["gateway_origin", "تنظیم نشانی بازگشت درگاه", !$cfg["merchant"] || (bool) $cfg["origin"]],
             ["gateway_mode", "درگاه فعال خارج از حالت آزمایشی", !$cfg["merchant"] || !$cfg["sandbox"]],
             ["gateway_curl", "دسترسی درگاه فعال به افزونه cURL", !$cfg["merchant"] || extension_loaded("curl")],

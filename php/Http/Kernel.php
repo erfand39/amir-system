@@ -95,11 +95,12 @@ function run_http(): void
         }
         if ($path === "/healthz") {
             $result = ["ok" => true];
-        } elseif ($path === "/payment/callback") {
-            need($method === "GET", "روش درخواست مجاز نیست.", 405);
+        } elseif (in_array($path, ["/payment/callback", "/payment/sep/callback"], true)) {
+            $sep = $path === "/payment/sep/callback";
+            need($method === ($sep ? "POST" : "GET"), "روش درخواست مجاز نیست.", 405);
             header("Referrer-Policy: no-referrer");
             try {
-                $result = $api->payment->callback(
+                $result = $sep ? $api->payment->sepCallback($_POST) : $api->payment->callback(
                     is_string($_GET["Authority"] ?? null) ? $_GET["Authority"] : "",
                     is_string($_GET["Status"] ?? null) ? $_GET["Status"] : "",
                 );

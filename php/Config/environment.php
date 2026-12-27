@@ -41,6 +41,8 @@ function read_config(): array
         ],
         "driver" => amir_env("DB_DRIVER") ?: "mysql",
         "origin" => rtrim(amir_env("APP_URL") ?: "", "/"),
+        "gateway" => strtolower(trim(amir_env("PAYMENT_GATEWAY") ?: "zarinpal")),
+        "sep_terminal" => trim(amir_env("SEP_TERMINAL_ID") ?: ""),
         "merchant" => amir_env("ZARINPAL_MERCHANT_ID") ?: "",
         "sandbox" => amir_env("ZARINPAL_SANDBOX") === "true",
         "setup_token" => amir_env("SETUP_TOKEN") ?: "",

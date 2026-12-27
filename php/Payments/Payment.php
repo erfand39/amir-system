@@ -1,8 +1,11 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . "/SepGateway.php";
+
 final class Payment
 {
+    use SepGateway;
     public Shop $shop;
     public DB $db;
     private $transport;
@@ -80,7 +83,7 @@ final class Payment
             if ($old) {
                 return array_merge($old, ["reused" => true]);
             }
-            $id = uid("pay-");
+            $id = uid(($this->shop->cfg["gateway"] ?? "zarinpal") === "sep" ? "sep-" : "pay-");
             $this->db->run(
                 "INSERT INTO payments(id,order_id,amount,status,method,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
                 [
@@ -101,10 +104,12 @@ final class Payment
                 "نتیجه درخواست قبلی مشخص نیست؛ درخواست جدید ایجاد نشد.",
                 409,
             );
+            if (str_starts_with($p["id"], "sep-")) $this->sepContext($p);
             return ["url" => $this->start($p["authority"])];
         }
         try {
-            $d = $this->call("request", [
+            $sep = str_starts_with($p["id"], "sep-");
+            $d = $sep ? $this->sepRequest($p["id"], $o) : $this->call("request", [
                 "merchant_id" => $this->shop->cfg["merchant"],
                 "amount" => $o["total_amount"] * 10,
                 "currency" => "IRR",
@@ -120,7 +125,7 @@ final class Payment
             need(
                 in_array($d["code"] ?? null, [100, "100"], true) &&
                     is_string($d["authority"] ?? null) &&
-                    preg_match('/^[A-Za-z0-9_-]{10,100}$/D', $d["authority"]),
+                    ($sep || preg_match('/^[A-Za-z0-9_-]{10,100}$/D', $d["authority"])),
                 "درگاه درخواست را نپذیرفت.",
                 502,
             );
@@ -151,10 +156,11 @@ final class Payment
         }
         need($o["can_recheck_online"], "پرداخت آنلاین قابل استعلام پیدا نشد.", 409);
         $p = $this->db->get(
-            "SELECT authority FROM payments WHERE order_id=? AND status IN ('pending','paid') AND authority IS NOT NULL ORDER BY created_at DESC LIMIT 1",
+            "SELECT * FROM payments WHERE order_id=? AND status IN ('pending','paid') AND authority IS NOT NULL ORDER BY created_at DESC LIMIT 1",
             [$oid],
         );
         need($p, "پرداخت آنلاین قابل استعلام پیدا نشد.", 409);
+        if (str_starts_with($p["id"], "sep-")) return $this->sepVerify($p);
         return $this->verify($p["authority"], "OK");
     }
     public function resolveUnknown(string $oid, array $data, array $session): array
@@ -170,6 +176,7 @@ final class Payment
                 "این سفارش پرداخت نامشخص قابل رسیدگی ندارد.", 409);
             $payment = $this->db->lock("SELECT * FROM payments WHERE id=? AND order_id=? AND method='online'", [$attempt, $oid]);
             need($payment, "درخواست پرداخت پیدا نشد.", 404);
+            need(!str_starts_with($payment["id"], "sep-") || $authority === "", "شناسه زرین‌پال برای سپ مجاز نیست.", 409);
             if ($payment["status"] === "pending" && $authority !== "" && $payment["authority"] === $authority) {
                 return $this->shop->order($oid, $session, true);
             }
@@ -194,6 +201,9 @@ final class Payment
     }
     private function start(string $authority): string
     {
+        if (str_starts_with($authority, "sep:")) {
+            return "https://sep.shaparak.ir/OnlinePG/SendToken?token=" . rawurlencode(substr($authority, 4));
+        }
         return "https://" .
             ($this->shop->cfg["sandbox"] ? "sandbox" : "www") .
             ".zarinpal.com/pg/StartPay/" .
@@ -228,7 +238,9 @@ final class Payment
         if ($status !== "OK") {
             return ["order_id" => $p["order_id"], "paid" => false];
         }
-        need(CheckoutPolicy::online($this->shop->cfg), "درگاه فعال نیست.", 409);
+        need(!str_starts_with($p["id"], "sep-") && CheckoutPolicy::online(
+            ["gateway" => "zarinpal"] + $this->shop->cfg
+        ), "درگاه فعال نیست.", 409);
         $result = $this->call("verify", [
             "merchant_id" => $this->shop->cfg["merchant"],
             "amount" => (int) $p["amount"] * 10,
@@ -241,7 +253,12 @@ final class Payment
             "پرداخت توسط درگاه تأیید نشد.",
             409,
         );
-        return $this->db->tx(function () use ($p, $result) {
+        return $this->settle($p, (string) $result["ref_id"]);
+    }
+
+    private function settle(array $p, string $reference): array
+    {
+        return $this->db->tx(function () use ($p, $reference) {
             $o = $this->db->lock("SELECT * FROM orders WHERE id=?", [
                 $p["order_id"],
             ]);
@@ -252,13 +269,17 @@ final class Payment
                 return ["order_id" => $o["id"], "paid" => true];
             }
             need(
-                (int) $pay["amount"] === (int) $o["total_amount"],
+                $pay["status"] === "pending" && $pay["method"] === "online" &&
+                $pay["authority"] === $p["authority"] && (int) $pay["amount"] === (int) $o["total_amount"]
+                && (int) $pay["amount"] === (int) $p["amount"],
                 "مبلغ پرداخت با سفارش همخوانی ندارد.",
                 409,
             );
             need($o["payment_method"] === "online" && $o["payment_status"] === "unpaid" &&
                 in_array($o["status"], ["pending_payment", "cancelled", "expired"], true),
                 "وضعیت پرداخت سفارش قبلاً تغییر کرده است.", 409);
+            need(!$this->db->get("SELECT id FROM payments WHERE reference=?", [$reference]),
+                "رسید قبلاً ثبت شده است.", 409);
             if (!$o["stock_released"] && $o["expires_at"] !== null && $o["expires_at"] <= dt()) {
                 $this->shop->release($o, "order_expired", null);
                 $o["stock_released"] = 1;
@@ -266,7 +287,7 @@ final class Payment
             $late = (bool) $o["stock_released"];
             $this->db->run(
                 "UPDATE payments SET status='paid',reference=?,updated_at=? WHERE id=?",
-                [(string) $result["ref_id"], dt(), $p["id"]],
+                [$reference, dt(), $p["id"]],
             );
             $this->db->run(
                 "UPDATE orders SET payment_status='paid',status=?,updated_at=? WHERE id=?",
@@ -279,7 +300,7 @@ final class Payment
                 (int) $o["total_amount"],
             );
             $this->shop->audit(null, "payment.verified", $o["id"], [
-                "reference" => (string) $result["ref_id"],
+                "reference" => $reference,
                 "late" => $late,
             ]);
             return [
