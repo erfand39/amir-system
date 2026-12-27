@@ -22,7 +22,8 @@ function trustSeal(value) {
   if (!code || !/^[a-zA-Z0-9_-]+$/.test(code)) return external(url.href, "استعلام اینماد");
   const query = esc(new URLSearchParams({ id, Code: code }).toString());
   return `<a class="trust-seal" href="https://trustseal.enamad.ir/?${query}" target="_blank" rel="noopener" referrerpolicy="origin">
-    <img src="https://trustseal.enamad.ir/logo.aspx?${query}" referrerpolicy="origin" code="${code}" alt="استعلام اینماد" loading="lazy" width="100" height="110">
+    <span>استعلام اینماد</span>
+    <img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?${query}" code="${code}" alt="استعلام اینماد" loading="eager" fetchpriority="low" width="100" height="110">
   </a>`;
 }
 

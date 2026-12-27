@@ -273,6 +273,9 @@
   .contact-info .shop-photo { margin-top:22px; aspect-ratio:16/9; border-radius:16px; }
   .store-channels { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-top:20px; }
   .store-channels a { display:inline-flex; align-items:center; gap:10px; min-height:44px; padding:8px 14px; border:1px solid color-mix(in srgb, currentColor 23%, transparent); border-radius:12px; font-weight:700; font-size:.89rem; }
+  .store-channels .trust-seal span { display:flex; width:100px; height:110px; box-sizing:border-box; align-items:flex-end; justify-content:center; padding-bottom:5px; background:white url("/images/enamad-mark-9504851.webp") center -5px/80px auto no-repeat; color:#104e8d; font-size:12px; border-radius:8px; white-space:nowrap; }
+  .store-channels .trust-seal:not(.seal-loaded) img,
+  .store-channels .trust-seal.seal-loaded span { display:none; }
   .store-channels .trust-seal img { object-fit:contain; background:white; color:#191b20; border-radius:8px; }
   .store-channels svg { width:16px; height:16px; transform:rotate(45deg); }
   .store-channels a:is(:hover,:focus-visible) { color:#191b20; background:#ff803d; border-color:#ff803d; }

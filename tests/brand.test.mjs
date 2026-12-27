@@ -40,6 +40,8 @@ test("official seal links and image share the verified host and parameters", () 
   for (const path of ["", "logo.aspx"]) assert.ok(html.includes(base + path + "?id=123&amp;Code=abc12"));
   assert.equal(html.match(/referrerpolicy="origin"/g).length, 2);
   assert.match(html, /code="abc12"/);
+  assert.match(html, /<span>.*استعلام اینماد<\/span>/s);
+  assert.match(html, /loading="eager"/);
   assert.doesNotMatch(render(base + "?id=123"), /<img/);
   assert.equal(render("https://trustseal.enamad.ir.example.org/?id=123&Code=test"), "");
 });

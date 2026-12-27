@@ -1619,9 +1619,20 @@ document.addEventListener("submit", (e) => {
     }
   });
 });
+// Keep the verification link usable even if the official image host is offline.
+document.addEventListener("load", ({target}) => {
+  if (target instanceof HTMLImageElement && target.matches(".trust-seal img")
+      && target.naturalWidth > 16 && target.naturalHeight > 16) {
+    target.parentElement.classList.add("seal-loaded");
+  }
+}, true);
 document.addEventListener(
   "error",
   (e) => {
+    if (e.target instanceof HTMLImageElement && e.target.matches(".trust-seal img")) {
+      e.target.parentElement.classList.remove("seal-loaded");
+      return;
+    }
     if (e.target instanceof HTMLImageElement && e.target.matches("[data-shop-logo], .shop-photo")) {
       e.target.closest(".shop-story")?.classList.remove("has-photo");
       e.target.remove();
