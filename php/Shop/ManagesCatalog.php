@@ -30,9 +30,16 @@ trait ManagesCatalog
             ],
         );
     }
-    public function publicProduct(array $p): array
+    public const CONTACT_BRAND = "brand-tttechnology";
+    public const CONTACT_PRICE = "برای اطلاع از قیمت تماس حاصل فرمایید";
+
+    public function publicProduct(array $p, bool $admin = false): array
     {
         $p["price"] = (int) $p["price_toman"];
+        if (!$admin && ($p["brand_id"] ?? null) === self::CONTACT_BRAND) {
+            $p["price_message"] = self::CONTACT_PRICE;
+            $p["price"] = $p["price_toman"] = $p["price_usd"] = $p["discount_usd"] = null;
+        }
         $p["stock"] = (int) $p["stock"];
         $p["inventory"] = $p["stock"];
         $p["discount"] = 0;
@@ -65,7 +72,7 @@ trait ManagesCatalog
             [$key, $key],
         );
         need($p, "محصول پیدا نشد.", 404);
-        $out = $this->publicProduct($p);
+        $out = $this->publicProduct($p, $admin);
         if ($admin) {
             $out["vehicle_fits"] = $this->db->all(
                 "SELECT vehicle_id,verified,notes FROM product_vehicles WHERE product_id=?",
@@ -112,6 +119,10 @@ trait ManagesCatalog
         $args = [];
         foreach (["min" => ">=", "max" => "<="] as $key => $operator) {
             if (($q[$key] ?? "") !== "") {
+                if (!$admin) {
+                    $sql .= " AND p.brand_id <> ?";
+                    $args[] = self::CONTACT_BRAND;
+                }
                 $sql .= " AND p.price_toman $operator ?";
                 $args[] = integer_value($q[$key]);
             }
@@ -201,7 +212,7 @@ trait ManagesCatalog
         $rows = $total ? $this->db->all(
             $this->productQuery($admin) . $where . " ORDER BY $sort,p.id ASC LIMIT $limit OFFSET $offset", $args,
         ) : [];
-        return ["items" => array_map($this->publicProduct(...), $rows), "total" => $total,
+        return ["items" => array_map(fn($p) => $this->publicProduct($p, $admin), $rows), "total" => $total,
             "page" => $page, "limit" => $limit, "pages" => $pages];
     }
 }

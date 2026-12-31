@@ -13,13 +13,13 @@ trait QuotesCart
         $join = $freight ? "LEFT JOIN shipping_weights w ON w.product_id=p.id" : "";
         $parts = $products = $weights = [];
         foreach ($this->db->all(
-            "SELECT i.bundle_id,i.product_id,i.qty,p.title,p.price_toman,p.stock,p.active,$grams
+            "SELECT i.bundle_id,i.product_id,i.qty,p.title,p.brand_id,p.price_toman,p.stock,p.active,$grams
              FROM bundle_items i JOIN bundles b ON b.id=i.bundle_id JOIN products p ON p.id=i.product_id
              $join WHERE b.active=1 ORDER BY i.bundle_id,i.product_id",
         ) as $line) {
             $pid = $line["product_id"];
             $parts[$line["bundle_id"]][] = ["product_id" => $pid, "qty" => $line["qty"]];
-            $products[$pid] = ["id" => $pid, "price" => (int)$line["price_toman"]] + $line;
+            $products[$pid] = ["id" => $pid, "price" => $line["brand_id"] === self::CONTACT_BRAND ? null : (int)$line["price_toman"]] + $line;
             $weights[$pid] = $line["grams"];
         }
         foreach ($rows as &$row) {
@@ -96,6 +96,7 @@ trait QuotesCart
                 $partLines = [];
                 foreach ($parts as $c) {
                     $p = $products[$c["product_id"]] ??= $this->product($c["product_id"]);
+                    need($p["price"] !== null, self::CONTACT_PRICE, 409);
                     need($p["price"] > 0, "قیمت یکی از قطعات پکیج مشخص نشده است.", 409);
                     $n = (int) $c["qty"] * $qty;
                     $raw += $p["price"] * $n;
@@ -132,6 +133,7 @@ trait QuotesCart
                 $subtotal += $total;
             } else {
                 $p = $products[$key] ??= $this->product($key);
+                need($p["price"] !== null, self::CONTACT_PRICE, 409);
                 need($p["price"] > 0, "قیمت کالا مشخص نشده است.", 409);
                 $required[$p["id"]] = ($required[$p["id"]] ?? 0) + $qty;
                 $line = [

@@ -460,8 +460,8 @@ final class API
                 "خودرو را انتخاب کنید.",
             );
             $candidates = $db->all(
-                "SELECT p.*,pv.verified,pv.notes FROM products p JOIN product_vehicles pv ON pv.product_id=p.id WHERE p.active=1 AND p.stock>0 AND pv.vehicle_id=? AND p.price_toman<=? ORDER BY pv.verified DESC,p.price_toman",
-                [$vehicle, $budget],
+                "SELECT p.*,pv.verified,pv.notes FROM products p JOIN product_vehicles pv ON pv.product_id=p.id WHERE p.active=1 AND p.stock>0 AND pv.vehicle_id=? AND p.brand_id<>? AND p.price_toman<=? ORDER BY pv.verified DESC,p.price_toman",
+                [$vehicle, Shop::CONTACT_BRAND, $budget],
             );
             $cats =
                 ($b["profile"] ?? "") === "spl"

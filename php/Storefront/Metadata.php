@@ -90,13 +90,14 @@ final class Metadata
                 $parents["/category"] = "محصولات";
                 $cat = $shop->db->get("SELECT slug FROM categories WHERE id=?", [$row["category_id"]]);
                 $parents["/category/" . rawurlencode($cat["slug"])] = $row["category_name"];
-                $extra = "<p><strong>" . number_format((int)$row["price_toman"]) . " تومان</strong></p>";
+                $extra = isset($row["price_message"]) ? "<p><strong>" . self::escape($row["price_message"]) . "</strong></p>" : "<p><strong>" . number_format((int)$row["price_toman"]) . " تومان</strong></p>";
                 if ($row["stock"] < 1) $extra .= "<p>ناموجود</p>";
                 if (!empty($store["checkout_paused"])) $extra .= "<p>ثبت سفارش آنلاین فعلاً متوقف است.</p>";
                 $node = ["@type" => "Product", "brand" => ["@type" => "Brand", "name" => $row["brand_name"]],
                     "offers" => ["@type" => "Offer", "priceCurrency" => "IRR",
                         "price" => $row["price_toman"] * 10,
                         "availability" => "https://schema.org/" . ($row["stock"] > 0 ? "InStock" : "OutOfStock")]];
+                if (isset($row["price_message"])) unset($node["offers"]);
             } elseif ($match[1] === "article") {
                 $row = $shop->db->get("SELECT slug,title,summary,body,created_at FROM articles WHERE published=1 AND (slug=? OR id=?)", [$key, $key]);
                 need($row, "مقاله پیدا نشد.", 404);
