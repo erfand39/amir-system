@@ -139,8 +139,10 @@ final class Metadata
             "description" => $description, "url" => $url, "image" => $image];
         $esc = self::escape(...);
         if ($node["@type"] === "Product") {
-            $node["offers"]["url"] = $url;
-            $node["offers"]["seller"] = ["@type" => "Organization", "name" => $name];
+            if (isset($node["offers"])) {
+                $node["offers"]["url"] = $url;
+                $node["offers"]["seller"] = ["@type" => "Organization", "name" => $name];
+            }
             $sku = $row["specs"]["کد کالا در انبار"] ?? null;
             if (is_string($sku) && trim($sku) !== "") $node["sku"] = trim($sku);
         }
